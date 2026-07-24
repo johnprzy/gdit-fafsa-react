@@ -1,0 +1,30 @@
+$font-stack: system-ui, 'Segoe UI', Roboto, sans-serif;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  font-family: $font-stack;
+  line-height: 1.5;
+  color-scheme: light dark;
+}
+
+img,
+picture,
+svg {
+  max-width: 100%;
+  display: block;
+}
+
+#root {
+  min-height: 100svh;
+}
