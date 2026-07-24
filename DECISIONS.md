@@ -189,7 +189,18 @@ incrementally as the project progresses.
   management approach (plain state vs. react-hook-form vs. otherwise) is
   intentionally deferred to a follow-up step — this schema was built
   framework-agnostic on purpose so that choice isn't locked in prematurely.
-  See `State management` below, still TBD.
+  See `State management` below.
+- **A blank value must be committed as `''`/`null`, never `undefined`, once
+  a field has been touched.** This surfaced while wiring the schema into
+  real inputs (see `State management`): `.partial()` wraps every draft
+  field in `z.optional()`, which short-circuits on `undefined` without
+  running the field's own checks at all — by design, so an
+  untouched/never-rendered field doesn't error. But that means a field a
+  user visited and left blank must commit something the schema still
+  delegates into: `''` for string-typed fields (a valid `string`, still
+  caught by the inner `isBlank()` check) or `null` for number-typed fields
+  (can't use `''` there without a type mismatch, but `.nullish()` already
+  accepts `null` explicitly). `undefined` is reserved for "never touched."
 - Tests: every rule has both a passing and failing case asserting on the
   resulting `FafsaErrorCode` (not just "has an error"), plus the assignment
   PDF's own "Valid Application" / "Invalid Application (Multiple Errors)"
@@ -200,14 +211,147 @@ incrementally as the project progresses.
 
 ## Accessibility approach
 
-_TBD — to be documented once form components and ARIA/keyboard behavior are
-implemented. Will cover: keyboard navigability, screen reader announcements for
-errors/validation state, and accessibility testing approach/tools used._
+This section covers what's implemented so far — the text/number/date field
+primitives (`TextInput`/`NumberInput`/`DateInput`) and their error wiring.
+Radio groups, the state dropdown, an error summary, and full-form
+screen-reader/keyboard testing are deferred to a follow-up pass, along with
+the rest of this document.
+
+- **Every field is a real `<label htmlFor>` / `<input id>` pair**, not a
+  placeholder-as-label or an ARIA-only association — this is what makes the
+  field reachable by its accessible name for both mouse and screen-reader
+  users, and is why component tests query fields via
+  `getByRole('textbox', { name: ... })`/`getByLabelText(...)` rather than
+  test IDs (RTL's own accessibility-first querying doubles as a check that
+  the markup is correctly labeled).
+- **Errors are wired via `aria-describedby`, not a second label.** The
+  scratch version of `TextInput` this was built from put the error text in
+  a second `<label>` sharing no `htmlFor` — invalid HTML, and it competes
+  with the real label for the input's accessible name. The current version
+  uses a plain `<span id="{keypath}-error">`, referenced only through
+  `aria-describedby`, so assistive tech announces it as a description, not
+  a second name. `aria-describedby` points at the span unconditionally
+  (even when it's empty) rather than being added/removed based on error
+  state, so a screen reader always has a stable reference to check.
+- **`aria-invalid` reflects only _displayed_ errors, not raw validation
+  state.** Every field revalidates the whole draft schema on every change
+  (see `State management`), but an untouched field never sets
+  `aria-invalid="true"` even if the schema would technically flag it blank
+  — the hard part, filtering a field's errors down to only what should be
+  shown, happens once in the `useField` hook (`displayedErrors`); each
+  component just derives its own `aria-invalid` from that array's length.
+- **Keyboard navigation and activation come from using real `<input>`
+  elements**, not custom-built controls — Tab/Shift+Tab move between
+  fields in DOM order (the only order defined so far, since sections are
+  rendered top-to-bottom), and text/number/date inputs already have their
+  browser-native keyboard behavior (arrow-key stepping, date-segment
+  editing) for free.
+- **A field's total height stays constant whether or not its error is
+  shown, so an error appearing on one field never shifts every field below
+  it.** Each field is now wrapped in a `position: relative` container
+  (`.field` in `field-input.module.scss`) with a fixed `margin-bottom`
+  sized to fit one line of error text; the error `<span>` is
+  `position: absolute`, anchored to the bottom of the input, so it renders
+  inside that already-reserved margin instead of adding new height when it
+  appears. In effect the error fills the gap that was always going to sit
+  between this field and the next one's label, rather than pushing that
+  label further down. This is as much a correctness concern as a polish
+  one — content that shifts position out from under a pointer or a
+  keyboard user's focus mid-interaction is a recognized usability/
+  accessibility failure mode (WCAG's unexpected-context-change concern),
+  and it's particularly disruptive for low-vision users zoomed in, who
+  have less surrounding context to reorient with after a jump. Tradeoff:
+  a message long enough to wrap past one line will visually overlap the
+  next field's label rather than reserving more space for itself — not yet
+  hit with the current message set (every entry in `ERROR_MESSAGES` is one
+  short sentence), but worth revisiting if a longer message is ever added.
+- **Not yet addressed, tracked for the next pass**: an error summary
+  (WCAG 2.1 AA success criterion 3.3.1, "Error Identification," benefits
+  from a single landmark listing every error with links to each field);
+  focus management on failed submit; radio-group and select components
+  (which need `role="radiogroup"`/fieldset-legend and native `<select>`
+  patterns respectively — not yet built, see `Validation strategy`); actual
+  screen reader (VoiceOver/NVDA) and automated (axe-core/Lighthouse)
+  testing, which only makes sense once the form is submittable end-to-end.
 
 ## State management
 
-_TBD — to be documented once the form's state management approach (local state, form
-library, or otherwise) is chosen and implemented._
+Plain React context + `useReducer`, no form library. This section covers
+the `FafsaAppProvider`/`useField` layer built for text/number/date inputs;
+radio groups, the state dropdown, and submit handling are a follow-up.
+
+- **Fields are addressed by a compile-time-checked dotted keypath**, not a
+  bare `string`. `src/types/path.ts` defines a generic `Path<T>`/
+  `PathValue<T, P>` pair (deliberately shallow — a leaf, or one level of
+  nested object full of leaves, matching this schema's actual 2-level
+  shape, not arbitrary depth or arrays) and `src/types/fafsa-path.ts`
+  instantiates it against `FafsaApplicationDraft` as `FafsaPath` (every
+  valid dot-path, e.g. `'household.numberInHousehold'`) plus
+  `TextPath`/`NumberPath`/`DatePath` subsets used to type each input
+  component's `keypath` prop. A typo like `'studentInfo.fristName'` is a
+  compile error instead of a silent runtime miss (wrong value shown, error
+  never displayed). This mirrors the same "make the wrong state
+  unrepresentable" instinct as `FieldType`/`FafsaErrorCode` in the schema
+  layer, just applied to field addressing instead of field labels.
+- **`FafsaAppContext` is split across three files**
+  (`fafsa-app-context.ts`, `fafsa-app-reducer.ts`,
+  `fafsa-app-provider.tsx`) rather than one, so the reducer — the part with
+  actual logic worth testing — is a plain, pure function with zero React
+  involved (`fafsaAppReducer(state, action)`), and so the context/component
+  files don't mix component and non-component exports in one module
+  (`eslint-plugin-react-refresh`'s `only-export-components` rule).
+- **`useReducer`, not several `useState`s.** Every value change has to (a)
+  immutably write the new value at its keypath, then (b) rerun the whole
+  draft schema against _that_ new state and (c) store the resulting error
+  map — three things derived from one new fact. A reducer expresses that as
+  one pure `(state, action) => state` function; doing the same with
+  separate `useState`s would mean either reading stale state for (b)/(c) or
+  computing them inside a `setState` functional updater, which is exactly
+  the side-effects-in-an-updater pattern React discourages (an updater can
+  run twice under Strict Mode).
+- **Every value change revalidates the entire draft schema, immediately —
+  not just the field that changed.** This is what makes a cross-field rule
+  react the instant its gating field changes: setting `maritalStatus:
+'married'` immediately populates `errors['spouse.firstName']` etc., even
+  before any spouse field has been touched, because the whole tree gets
+  re-parsed on every `SET_VALUE`. At this form's size (~14 fields) that's
+  cheap; it's an O(whole schema) cost per keystroke-on-blur that would be
+  worth revisiting if the form grew much larger.
+- **Error _display_ is gated by a separate `touched` set, decoupled from
+  validation itself.** The context always holds the full, current error map
+  for the whole form (from the revalidation above), but a field only shows
+  its own error once it's been blurred at least once — otherwise a
+  freshly-loaded empty form would open with every required field already
+  flagged red. `touched`/`SET_VALUE` are dispatched together from one
+  `commit(value)` call (in the `useField` hook, see below) but are separate
+  actions in the reducer, so a future control whose "commit" trigger isn't
+  blur (e.g. a radio's `onChange`) can still pair them the same way without
+  the context API changing.
+- **One shared `useField(keypath)` hook** (`src/hooks/use-field.ts`) is the
+  single point of context wiring for every field type — it resolves the
+  field's current value, its errors gated by touched, and a `commit(value)`
+  function that dispatches `setValue` + `touch` together. It deliberately
+  stops there and does **not** compute `id`/`aria-invalid`/
+  `aria-describedby` — those are DOM conventions specific to how a given
+  control renders (one `<input>` keyed by its own keypath vs., say, a
+  future radio group with one input per option), so baking a single-input
+  shape into the hook would make it awkward for anything that doesn't fit
+  that shape. Each component derives its own `id`/`errorId` from `keypath`
+  and its own `aria-invalid` from `displayedErrors.length > 0` — three
+  one-line duplications, judged cheaper than a hook whose contract quietly
+  assumes "exactly one input per field."
+- **Inputs are uncontrolled (`defaultValue`, not `value`).** Combined with
+  the context-wide revalidation above, using a controlled `value=` prop
+  would mean every keystroke-triggered-by-a-different-field's-blur
+  re-renders every mounted input with a `value` prop, which is safe for an
+  uncontrolled input (its DOM value is untouched by a re-render) but would
+  either fight the user's typing or require additional plumbing to avoid it
+  on a controlled one. The cost is fields don't display the schema's
+  `.transform()`-normalized value (e.g. a lowercase state code wouldn't
+  visually re-case to uppercase) — cosmetic only, not a validity issue.
+
+See `Validation strategy` above for the closely related note on why a
+blurred-but-blank field must commit `''`/`null` rather than `undefined`.
 
 ## Testing strategy
 
@@ -226,10 +370,41 @@ library, or otherwise) is chosen and implemented._
   terminal, plus HTML/lcov, gitignored). No coverage thresholds are enforced yet —
   intentionally deferred until there's real validation logic to measure against,
   rather than picking an arbitrary number against the current placeholder component.
-- Further test-strategy decisions (how conditional-field validation is tested,
-  whether automated accessibility checks like `axe-core` are integrated) are TBD as
-  the form is implemented.
+- **`Path`/`PathValue` (compile-time-only types) are tested via
+  type-equality assertions, not `expect()`.** `src/types/path.test.ts`
+  declares a hand-rolled `Equal<A, B>`/`Expect<T extends true>` pair and a
+  handful of exported type aliases that only compile if the equality holds
+  (e.g. `PathValue<FafsaApplicationDraft, 'household.numberInHousehold'>`
+  really is `number | undefined`) — `ts-jest` type-checks every file it
+  transforms, so a broken `Path`/`PathValue` change fails this file the
+  moment it stops compiling. One trivial `it()` block exists only to
+  satisfy Jest's "a test file must contain at least one test" requirement.
+- **The reducer is tested as a plain function, no rendering involved**
+  (`src/components/fafsa-app-reducer.test.ts`) — immutable updates at a
+  nested path, sibling sections keeping their object identity across an
+  unrelated update, a cross-field rule (`spouse.*` required) firing off a
+  single `SET_VALUE` with no `TOUCH` involved, and `TOUCH` being a true
+  no-op (same state reference back) on a repeat dispatch for an
+  already-touched path.
+- **`useField` is tested via `renderHook`** (`src/hooks/use-field.test.tsx`)
+  against a real `FafsaAppProvider`: errors existing on a path before it's
+  touched but not being exposed through `displayedErrors`, `commit`
+  marking touched and populating/clearing errors, and throwing outside a
+  provider.
+- **Each input component is tested through the accessibility tree**
+  (`text-input.test.tsx`, `number-input.test.tsx`, `date-input.test.tsx`),
+  queried by role/label per the pattern above: no visible error before
+  interaction, error + `aria-invalid` appearing together in the same blur,
+  clearing on a valid value, the error node not being a second
+  labelling element, and (for `TextInput`) that an uncontrolled field's
+  typed-in value survives an unrelated field's blur — the concrete
+  regression test for the uncontrolled-input choice now that every blur
+  re-renders every mounted field (see `State management`).
+- Further test-strategy decisions (whether automated accessibility checks
+  like `axe-core` are integrated) are TBD until the form is submittable
+  end-to-end.
 
 ## Time spent
 
 1hr 30min - Schema definition and validation logic
+1hr 15min - Typed keypaths, form context/reducer/hook, text/number/date inputs

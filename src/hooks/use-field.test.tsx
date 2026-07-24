@@ -1,0 +1,72 @@
+import { renderHook, act } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { FafsaAppProvider } from '../components/fafsa-app-provider';
+import { useField } from './use-field';
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <FafsaAppProvider>{children}</FafsaAppProvider>
+);
+
+describe('useField', () => {
+  it('starts untouched with no displayed errors, even once the draft schema has flagged the path', () => {
+    // Both fields must share one FafsaAppProvider instance for the marital
+    // status change to be visible to the spouse field's error lookup.
+    const { result } = renderHook(
+      () => ({
+        marital: useField('maritalStatus'),
+        spouse: useField('spouse.firstName'),
+      }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.marital.commit('married');
+    });
+
+    // Errors exist on the field (proven via the untouched field's own
+    // `errors`) but aren't shown until it's touched.
+    expect(result.current.spouse.touched).toBe(false);
+    expect(result.current.spouse.errors.length).toBeGreaterThan(0);
+    expect(result.current.spouse.displayedErrors).toEqual([]);
+  });
+
+  it('commit marks the field touched and populates displayedErrors when invalid', () => {
+    const { result } = renderHook(() => useField('studentInfo.firstName'), {
+      wrapper,
+    });
+
+    expect(result.current.touched).toBe(false);
+    expect(result.current.displayedErrors).toEqual([]);
+
+    act(() => {
+      // An explicit blank string (a field the user visited and left empty)
+      // triggers the REQUIRED check; `undefined` (never entered) does not
+      // — the draft schema's `.partial()` short-circuits on `undefined`.
+      result.current.commit('');
+    });
+
+    expect(result.current.touched).toBe(true);
+    expect(result.current.value).toBe('');
+    expect(result.current.displayedErrors.length).toBeGreaterThan(0);
+  });
+
+  it('commit with a valid value keeps displayedErrors empty', () => {
+    const { result } = renderHook(() => useField('studentInfo.firstName'), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.commit('Jane');
+    });
+
+    expect(result.current.touched).toBe(true);
+    expect(result.current.value).toBe('Jane');
+    expect(result.current.displayedErrors).toEqual([]);
+  });
+
+  it('throws when used outside a FafsaAppProvider', () => {
+    expect(() => renderHook(() => useField('studentInfo.firstName'))).toThrow(
+      'useField must be used within a FafsaAppProvider',
+    );
+  });
+});

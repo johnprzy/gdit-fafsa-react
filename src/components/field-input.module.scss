@@ -1,0 +1,28 @@
+// The bottom margin reserves exactly the space an error line occupies
+// (see .error below), so a field's total height — and therefore every
+// following field's position — stays constant whether or not its error is
+// currently shown. The error itself is positioned to fill that reserved
+// margin rather than adding height on top of it, so showing an error
+// doesn't push the next field's label down; it just fills space that was
+// already set aside for it.
+.field {
+  position: relative;
+  margin-bottom: 1.5rem;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  font-size: 1.5rem;
+}
+
+.error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: #b10000;
+}
