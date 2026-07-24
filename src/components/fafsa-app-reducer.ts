@@ -1,6 +1,7 @@
 import type { FafsaApplicationDraft } from '../schemas/fafsa-application.schema';
 import {
   parseFafsaApplicationDraft,
+  parseFafsaApplication,
   getFieldErrors,
 } from '../schemas/validate';
 import type { FieldError } from '../schemas/validate';
@@ -10,17 +11,32 @@ export interface FafsaAppState {
   app: FafsaApplicationDraft;
   errors: Record<string, FieldError[]>;
   touched: ReadonlySet<FafsaPath>;
+  /**
+   * Flips to `true` the first time `VALIDATE_FOR_SUBMIT` runs, and stays
+   * that way. Before it, `SET_VALUE` validates with the *draft* schema —
+   * a field the user hasn't reached yet is simply absent from `app`, and
+   * the draft schema's `.optional()` wrapper correctly treats that as "no
+   * error yet." After a submit has been attempted, though, every field is
+   * effectively "in scope" regardless of whether the user has personally
+   * visited it, so `SET_VALUE` switches to the *strict* schema instead —
+   * otherwise, editing any one field would silently drop every other
+   * still-blank field's error, since re-validating with the draft schema
+   * treats "still absent from `app`" as "not yet touched," not "invalid."
+   */
+  hasAttemptedSubmit: boolean;
 }
 
 export const initialFafsaAppState: FafsaAppState = {
   app: {},
   errors: {},
   touched: new Set(),
+  hasAttemptedSubmit: false,
 };
 
 export type FafsaAppAction =
   | { type: 'SET_VALUE'; keypath: FafsaPath; value: unknown }
-  | { type: 'TOUCH'; keypath: FafsaPath };
+  | { type: 'TOUCH'; keypath: FafsaPath }
+  | { type: 'VALIDATE_FOR_SUBMIT' };
 
 function splitPath(keypath: FafsaPath): [string, string | undefined] {
   const [section, leaf] = keypath.split('.');
@@ -62,7 +78,16 @@ export function fafsaAppReducer(
   switch (action.type) {
     case 'SET_VALUE': {
       const app = setAtPath(state.app, action.keypath, action.value);
-      const errors = getFieldErrors(parseFafsaApplicationDraft(app));
+      // See the doc comment on `hasAttemptedSubmit`: once a submit has
+      // been attempted, every field needs to be validated as required
+      // regardless of whether it's been individually touched, so editing
+      // one field doesn't make every other still-blank field's error
+      // vanish.
+      const errors = getFieldErrors(
+        state.hasAttemptedSubmit
+          ? parseFafsaApplication(app)
+          : parseFafsaApplicationDraft(app),
+      );
       return { ...state, app, errors };
     }
     case 'TOUCH': {
@@ -70,6 +95,22 @@ export function fafsaAppReducer(
       const touched = new Set(state.touched);
       touched.add(action.keypath);
       return { ...state, touched };
+    }
+    case 'VALIDATE_FOR_SUBMIT': {
+      // Deliberately re-parses with the *strict* schema, not the draft one
+      // `SET_VALUE` uses — the draft schema's `.optional()` wrapper treats
+      // a field the user never reached as `undefined` and skips validating
+      // it entirely, which is exactly wrong at submit time: every required
+      // field needs to be checked regardless of whether it was ever
+      // touched. Every path with an error is added to `touched` too, so a
+      // field the user never interacted with still shows its message
+      // instead of silently failing validation with nothing visible.
+      const errors = getFieldErrors(parseFafsaApplication(state.app));
+      const touched = new Set(state.touched);
+      for (const path of Object.keys(errors)) {
+        touched.add(path as FafsaPath);
+      }
+      return { ...state, errors, touched, hasAttemptedSubmit: true };
     }
   }
 }

@@ -65,6 +65,7 @@ describe('fafsaAppReducer', () => {
       app: { studentInfo: { firstName: 'Jane' } },
       errors: {},
       touched: new Set(),
+      hasAttemptedSubmit: false,
     };
 
     const next = fafsaAppReducer(state, {
@@ -83,5 +84,114 @@ describe('fafsaAppReducer', () => {
     expect(
       getAtPath(initialFafsaAppState.app, 'stateOfResidence'),
     ).toBeUndefined();
+  });
+
+  describe('VALIDATE_FOR_SUBMIT', () => {
+    it('flags every required field as errored on a completely empty app, unlike SET_VALUE (draft schema)', () => {
+      const next = fafsaAppReducer(initialFafsaAppState, {
+        type: 'VALIDATE_FOR_SUBMIT',
+      });
+
+      expect(next.errors['studentInfo.firstName']).toBeDefined();
+      expect(next.errors['dependencyStatus']).toBeDefined();
+      expect(next.errors['maritalStatus']).toBeDefined();
+      expect(next.errors['household.numberInHousehold']).toBeDefined();
+      expect(next.errors['stateOfResidence']).toBeDefined();
+    });
+
+    it('touches every path that has an error, so an untouched field still displays it', () => {
+      const next = fafsaAppReducer(initialFafsaAppState, {
+        type: 'VALIDATE_FOR_SUBMIT',
+      });
+
+      expect(next.touched.has('studentInfo.firstName')).toBe(true);
+      expect(next.touched.has('stateOfResidence')).toBe(true);
+    });
+
+    it('preserves already-touched paths alongside the newly-touched ones', () => {
+      const touchedFirst = fafsaAppReducer(initialFafsaAppState, {
+        type: 'TOUCH',
+        keypath: 'studentInfo.lastName',
+      });
+
+      const next = fafsaAppReducer(touchedFirst, {
+        type: 'VALIDATE_FOR_SUBMIT',
+      });
+
+      expect(next.touched.has('studentInfo.lastName')).toBe(true);
+      expect(next.touched.has('studentInfo.firstName')).toBe(true);
+    });
+
+    it('produces no errors and leaves app untouched-as-is when the strict schema already passes', () => {
+      const validApp = {
+        studentInfo: {
+          firstName: 'Jane',
+          lastName: 'Smith',
+          ssn: '123-45-6789',
+          dateOfBirth: '2003-05-15',
+        },
+        dependencyStatus: 'dependent' as const,
+        maritalStatus: 'single' as const,
+        household: { numberInHousehold: 4, numberInCollege: 1 },
+        income: { studentIncome: 5000, parentIncome: 65000 },
+        stateOfResidence: 'CA' as const,
+      };
+      const state: FafsaAppState = {
+        app: validApp,
+        errors: {},
+        touched: new Set(),
+        hasAttemptedSubmit: false,
+      };
+
+      const next = fafsaAppReducer(state, { type: 'VALIDATE_FOR_SUBMIT' });
+
+      expect(next.errors).toEqual({});
+      expect(next.app).toBe(state.app);
+    });
+
+    it('sets hasAttemptedSubmit to true', () => {
+      const next = fafsaAppReducer(initialFafsaAppState, {
+        type: 'VALIDATE_FOR_SUBMIT',
+      });
+
+      expect(next.hasAttemptedSubmit).toBe(true);
+      expect(initialFafsaAppState.hasAttemptedSubmit).toBe(false);
+    });
+  });
+
+  describe('SET_VALUE after a submit has been attempted', () => {
+    it("does not clear other still-blank required fields' errors when one field is fixed", () => {
+      const afterFailedSubmit = fafsaAppReducer(initialFafsaAppState, {
+        type: 'VALIDATE_FOR_SUBMIT',
+      });
+      expect(afterFailedSubmit.errors['studentInfo.lastName']).toBeDefined();
+
+      const afterFixingFirstName = fafsaAppReducer(afterFailedSubmit, {
+        type: 'SET_VALUE',
+        keypath: 'studentInfo.firstName',
+        value: 'Jane',
+      });
+
+      // The field that was just fixed no longer errors...
+      expect(
+        afterFixingFirstName.errors['studentInfo.firstName'],
+      ).toBeUndefined();
+      // ...but every other still-blank required field still does, instead
+      // of silently disappearing because the draft schema would otherwise
+      // treat "never individually committed" as "not yet touched."
+      expect(afterFixingFirstName.errors['studentInfo.lastName']).toBeDefined();
+      expect(afterFixingFirstName.errors['dependencyStatus']).toBeDefined();
+      expect(afterFixingFirstName.errors['stateOfResidence']).toBeDefined();
+    });
+
+    it('still uses the draft schema (no premature errors) before any submit has been attempted', () => {
+      const next = fafsaAppReducer(initialFafsaAppState, {
+        type: 'SET_VALUE',
+        keypath: 'studentInfo.firstName',
+        value: 'Jane',
+      });
+
+      expect(next.errors['studentInfo.lastName']).toBeUndefined();
+    });
   });
 });

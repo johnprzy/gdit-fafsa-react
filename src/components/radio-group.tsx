@@ -9,6 +9,7 @@ export function RadioGroup<V extends string>({
 }: RadioGroupProps<V>) {
   const { value, displayedErrors, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
+  const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = () => {
     // Only commit on blur if nothing has been picked yet. A radio has no
@@ -35,7 +36,7 @@ export function RadioGroup<V extends string>({
     // group's validity is communicated by the description text alone.
     <fieldset className={styles.field} onBlur={handleBlur}>
       <legend>{legend}</legend>
-      {options.map((option) => {
+      {options.map((option, index) => {
         const optionId = `${keypath}-${option.value}`;
         return (
           <span key={option.value} className={styles.radioOption}>
@@ -55,6 +56,12 @@ export function RadioGroup<V extends string>({
                 commit(option.value as Parameters<typeof commit>[0])
               }
               aria-describedby={errorId}
+              // Only on the first option, not every one — an error here
+              // means nothing in the group is selected (selecting any
+              // option resolves it immediately via onChange), so the
+              // first option is the sensible place to land focus. See the
+              // comment on data-invalid in text-input.tsx.
+              data-invalid={(index === 0 && isInvalid) || undefined}
             />
             <label htmlFor={optionId}>{option.label}</label>
           </span>

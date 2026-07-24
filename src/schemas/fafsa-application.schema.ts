@@ -31,13 +31,34 @@ const maritalStatusSchema = required(
   FieldType.MARITAL_STATUS,
 );
 
+/**
+ * `.prefault({})` (not `.default({})`) on the three unconditionally-
+ * required, object-shaped sections — a section the user never touched at
+ * all is `undefined` at submit time, and without this, `z.object()` would
+ * reject that `undefined` with one generic "expected object, received
+ * undefined" issue at the *section's own* path (e.g. `studentInfo`), never
+ * descending into its fields at all — so nothing would show a per-field
+ * REQUIRED error, and `data-invalid` (see `text-input.tsx`) would never
+ * appear on any of that section's inputs, silently breaking "focus the
+ * first invalid field" on submit. `.prefault()` substitutes `{}` for a
+ * missing section *and then still validates it* (unlike `.default()`,
+ * which would skip validation and just accept the substituted value) —
+ * so the substituted `{}` immediately fails each field's own
+ * `required()` check, producing the normal per-field REQUIRED issues
+ * (`studentInfo.firstName`, etc.) instead of one opaque section-level one.
+ * The `as` casts exist only because `.prefault()`'s TS signature expects
+ * an already-valid value of the schema's output type — `{}` deliberately
+ * isn't one, since the whole point is for it to fail validation.
+ */
 const fafsaApplicationBaseSchema = z.object({
-  studentInfo: studentInfoSchema,
+  studentInfo: studentInfoSchema.prefault(
+    {} as z.infer<typeof studentInfoSchema>,
+  ),
   dependencyStatus: dependencyStatusSchema,
   maritalStatus: maritalStatusSchema,
   spouse: spouseSchema.optional(),
-  household: householdSchema,
-  income: incomeSchema,
+  household: householdSchema.prefault({} as z.infer<typeof householdSchema>),
+  income: incomeSchema.prefault({} as z.infer<typeof incomeSchema>),
   stateOfResidence: usStateSchema,
 });
 

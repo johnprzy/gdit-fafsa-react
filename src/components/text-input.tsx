@@ -9,6 +9,7 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
 }) => {
   const { value, displayedErrors, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
+  const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
     // Always commit the trimmed value, including '' — an empty string
@@ -26,8 +27,15 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
         className={styles.input}
         type="text"
         placeholder={placeholder}
-        aria-invalid={displayedErrors.length > 0}
+        aria-invalid={isInvalid}
         aria-describedby={errorId}
+        // Plain data attribute, not an ARIA one — used only as a query
+        // hook so a failed submit can find and focus the first invalid
+        // field in DOM order (see use-submit-fafsa-application.ts).
+        // Omitted entirely when false, rather than "false", so the
+        // selector `[data-invalid="true"]` unambiguously matches only
+        // fields that are actually invalid right now.
+        data-invalid={isInvalid || undefined}
         onBlur={handleBlur}
         defaultValue={value}
       />

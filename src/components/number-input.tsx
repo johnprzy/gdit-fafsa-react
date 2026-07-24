@@ -10,6 +10,7 @@ export const NumberInput: React.FunctionComponent<NumberInputProps> = ({
 }) => {
   const { value, displayedErrors, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
+  const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
     const raw = event.target.value.trim();
@@ -32,8 +33,10 @@ export const NumberInput: React.FunctionComponent<NumberInputProps> = ({
         type="number"
         placeholder={placeholder}
         min={min}
-        aria-invalid={displayedErrors.length > 0}
+        aria-invalid={isInvalid}
         aria-describedby={errorId}
+        // See the comment on data-invalid in text-input.tsx.
+        data-invalid={isInvalid || undefined}
         onBlur={handleBlur}
         defaultValue={value}
       />

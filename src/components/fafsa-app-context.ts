@@ -1,6 +1,9 @@
 import { createContext } from 'react';
 import type { FafsaApplicationDraft } from '../schemas/fafsa-application.schema';
-import type { FieldError } from '../schemas/validate';
+import type {
+  FieldError,
+  ParseFafsaApplicationResult,
+} from '../schemas/validate';
 import type { FafsaPath, PathValue } from '../types/fafsa-path';
 
 export interface FafsaAppContextValue {
@@ -26,6 +29,18 @@ export interface FafsaAppContextValue {
     value: PathValue<FafsaApplicationDraft, P> | null | undefined,
   ) => void;
   touch: (keypath: FafsaPath) => void;
+  /**
+   * Runs the strict (submit-time) schema against the current draft and
+   * returns the result directly, so the caller can branch on success
+   * without a second parse. On failure, also marks every field with an
+   * error as touched and replaces `errors` with the strict schema's error
+   * set (see the note on `VALIDATE_FOR_SUBMIT` in `fafsa-app-reducer.ts`)
+   * — applied synchronously (via `flushSync`, see `fafsa-app-provider.tsx`)
+   * so the DOM's `data-invalid` attributes are already up to date by the
+   * time this returns, letting the caller immediately query for and focus
+   * the first invalid field.
+   */
+  validateForSubmit: () => ParseFafsaApplicationResult;
 }
 
 export const FafsaAppContext = createContext<FafsaAppContextValue | undefined>(

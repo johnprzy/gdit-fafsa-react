@@ -75,6 +75,12 @@ describe('fafsaApplicationSchema — assignment sample data', () => {
   it('flags every one of the 7 documented problems in the "Invalid Application" sample', () => {
     const result = fafsaApplicationSchema.safeParse(invalidApplication);
     expect(result.success).toBe(false);
+    // Not a runtime skip — `expect` above already fails/throws the test if
+    // this doesn't hold. This guard exists purely so TypeScript narrows
+    // `result` to the `{ success: false }` variant, since a discriminated
+    // union isn't narrowed by a Jest assertion, only by control flow —
+    // without it, `result.error` below wouldn't type-check. The `return`
+    // itself never actually executes.
     if (result.success) return;
 
     const issues = result.error.issues;
@@ -104,6 +110,51 @@ describe('fafsaApplicationSchema — assignment sample data', () => {
       FafsaErrorCode.COLLEGE_EXCEEDS_HOUSEHOLD,
     );
     expect(codeAt(issues, 'stateOfResidence')).toBe(FafsaErrorCode.REQUIRED);
+  });
+});
+
+describe('fafsaApplicationSchema — entirely untouched sections (prefault)', () => {
+  it('flags every field of a completely absent section individually, not one opaque section-level error', () => {
+    const result = fafsaApplicationSchema.safeParse({});
+    expect(result.success).toBe(false);
+    // TypeScript-narrowing guard, not a runtime skip — see the identical
+    // comment above in the "flags every one of the 7 documented problems"
+    // test.
+    if (result.success) return;
+
+    const issues = result.error.issues;
+
+    expect(codeAt(issues, 'studentInfo.firstName')).toBe(
+      FafsaErrorCode.REQUIRED,
+    );
+    expect(codeAt(issues, 'studentInfo.lastName')).toBe(
+      FafsaErrorCode.REQUIRED,
+    );
+    expect(codeAt(issues, 'studentInfo.ssn')).toBe(FafsaErrorCode.REQUIRED);
+    expect(codeAt(issues, 'studentInfo.dateOfBirth')).toBe(
+      FafsaErrorCode.REQUIRED,
+    );
+    expect(codeAt(issues, 'household.numberInHousehold')).toBe(
+      FafsaErrorCode.REQUIRED,
+    );
+    expect(codeAt(issues, 'household.numberInCollege')).toBe(
+      FafsaErrorCode.REQUIRED,
+    );
+    expect(codeAt(issues, 'income.studentIncome')).toBe(
+      FafsaErrorCode.REQUIRED,
+    );
+    // No issue should be recorded against the bare section paths
+    // themselves — every one of them should have been broken down into
+    // its individual fields.
+    expect(issues.some((issue) => issue.path.join('.') === 'studentInfo')).toBe(
+      false,
+    );
+    expect(issues.some((issue) => issue.path.join('.') === 'household')).toBe(
+      false,
+    );
+    expect(issues.some((issue) => issue.path.join('.') === 'income')).toBe(
+      false,
+    );
   });
 });
 

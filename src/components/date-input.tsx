@@ -9,6 +9,7 @@ export const DateInput: React.FunctionComponent<DateInputProps> = ({
 }) => {
   const { value, displayedErrors, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
+  const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
     // Always commit the raw value, including '' — see the identical note
@@ -24,8 +25,10 @@ export const DateInput: React.FunctionComponent<DateInputProps> = ({
         className={styles.input}
         type="date"
         placeholder={placeholder}
-        aria-invalid={displayedErrors.length > 0}
+        aria-invalid={isInvalid}
         aria-describedby={errorId}
+        // See the comment on data-invalid in text-input.tsx.
+        data-invalid={isInvalid || undefined}
         onBlur={handleBlur}
         defaultValue={value}
       />

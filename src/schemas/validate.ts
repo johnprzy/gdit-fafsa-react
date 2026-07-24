@@ -15,6 +15,10 @@ export function parseFafsaApplication(data: unknown) {
   return fafsaApplicationSchema.safeParse(data);
 }
 
+export type ParseFafsaApplicationResult = ReturnType<
+  typeof parseFafsaApplication
+>;
+
 /** Blur-time / progressive validation: runs against whatever has been filled in so far. */
 export function parseFafsaApplicationDraft(data: unknown) {
   return fafsaApplicationDraftSchema.safeParse(data);

@@ -95,6 +95,31 @@ incrementally as the project progresses.
     (married → spouse info required) rules are the only ones that
     genuinely cross sections, so they're the only ones on the top-level
     schema's `.superRefine()` (`src/schemas/fafsa-application.schema.ts`).
+- **The strict schema's unconditionally-required, object-shaped sections
+  (`studentInfo`, `household`, `income`) use `.prefault({})`, not left
+  bare.** This surfaced as a real bug while wiring up the submit button,
+  not a hypothetical: on a section the user never touched at all, `.app`
+  has no key for it, so `z.object()` rejects the resulting `undefined`
+  with one generic "expected object, received undefined" issue at the
+  _section's own_ path (e.g. `studentInfo`) — it never descends far
+  enough to check `firstName`/`lastName`/etc. individually, so none of
+  them get a proper `REQUIRED` issue. Since the UI looks up a field's
+  errors by its own exact keypath (`studentInfo.firstName`, not
+  `studentInfo`), that section-level error was invisible to every field
+  component — a user who never touched Student Info at all, then hit
+  submit, got no feedback whatsoever on those fields. `.prefault({})`
+  substitutes `{}` for a missing section and _then still validates it_
+  (unlike `.default()`, which would substitute and skip validation) — the
+  substituted `{}` immediately fails each field's own `required()` check,
+  producing the normal per-field issues instead of one opaque one. Applied
+  only in the strict schema (submit-time); the draft schema's sections
+  stay `.optional()` as-is, since "untouched section produces no error at
+  all" is exactly the correct behavior for progressive/blur-time
+  validation. `spouse`/`income.parentIncome` didn't need this fix — their
+  required-ness is entirely conditional and already handled by
+  `crossSectionRules`'s own defensive per-field checks
+  (`data.spouse ?? {}`), which already produce leaf-level issues
+  regardless of whether `spouse` exists at all.
 - **Every validation failure carries a machine-readable `FafsaErrorCode`**
   (e.g. `STUDENT_TOO_YOUNG`, `SPOUSE_INFO_REQUIRED`), not just a message
   string (`src/schemas/shared/error-codes.ts`). Every check in the schema is
@@ -338,20 +363,25 @@ the rest of this document.
     conditionally, directly in the render body. React bails out and
     re-renders immediately with the update before anything commits to the
     DOM, so it costs one extra render pass, not an extra paint.
+- **Focus moves to the first invalid field on a failed submit** — see
+  `State management` below for how `data-invalid` and `validateForSubmit`
+  make that possible, and `Not yet addressed` for what's still missing
+  around it (a full error summary).
 - **Not yet addressed, tracked for the next pass**: an error summary
   (WCAG 2.1 AA success criterion 3.3.1, "Error Identification," benefits
-  from a single landmark listing every error with links to each field);
-  focus management on failed submit; actual screen reader (VoiceOver/NVDA)
-  and automated (axe-core/Lighthouse) testing, which only makes sense once
-  the form is submittable end-to-end.
+  from a single landmark listing every error with links to each field —
+  the focus-jump on failed submit gets the user to the _first_ problem,
+  but not an overview of _every_ problem); actual screen reader
+  (VoiceOver/NVDA) and automated (axe-core/Lighthouse) testing.
 
 ## State management
 
 Plain React context + `useReducer`, no form library. This section covers
-the `FafsaAppProvider`/`useField` layer and every field type built on it so
-far — text/number/date inputs, radio groups, the state dropdown, and the
-`ShowWhen` conditional-visibility wrapper; submit handling and an error
-summary are still a follow-up.
+the `FafsaAppProvider`/`useField` layer, every field type built on it —
+text/number/date inputs, radio groups, the state dropdown, and the
+`ShowWhen` conditional-visibility wrapper — and the submit flow. An error
+summary listing every problem at once (vs. today's "jump to the first
+one") is still a follow-up.
 
 - **Fields are addressed by a compile-time-checked dotted keypath**, not a
   bare `string`. `src/types/path.ts` defines a generic `Path<T>`/
@@ -472,25 +502,184 @@ string` is checkable right away.) One consequence worth naming: because
   anymore, precisely so a future field type doesn't reach for the same
   broken shortcut.
 - **`ShowWhen`** (`src/components/show-when.tsx`) implements the
-  conditional-fields idea directly: `<ShowWhen when={(app) =>
-app.maritalStatus === 'married'}>...</ShowWhen>` reads the live `app`
-  straight from context (via the same `useFafsaAppContext` guard `useField`
-  uses) and renders its children only while the predicate holds, so wiring
-  the spouse fieldset and the parent-income field to their gating status
-  is a one-line wrap at each call site in `fafsa-application.tsx` rather
-  than each field needing its own visibility logic. **Hiding a section
-  does not clear its stored values** — a hidden field's data just stops
-  being rendered; it's still sitting in context state, untouched. This is
-  safe, not an oversight: the cross-section rules that gate those fields'
+  conditional-fields idea directly: `<ShowWhen when={somePredicate}>
+...</ShowWhen>` reads the live `app` straight from context (via the same
+  `useFafsaAppContext` guard `useField` uses) and renders its children only
+  while the predicate holds, so wiring the spouse fieldset and the
+  parent-income field to their visibility is a one-line wrap at each call
+  site in `fafsa-application.tsx` rather than each field needing its own
+  visibility logic. **Hiding a section does not clear its stored
+  values** — a hidden field's data just stops being rendered; it's still
+  sitting in context state, untouched. This is safe with respect to
+  _validation_: the cross-section rules that gate those fields'
   required-ness already only look at spouse/parent-income data when their
   gating condition holds (see `crossSectionRules` in
   `fafsa-application.schema.ts`), so a stale `spouse.firstName` left over
   from a moment when `maritalStatus` was `'married'` produces no error
-  once it's back to `'single'` — and if the user flips back to married,
-  whatever they'd typed is still there instead of being wiped.
+  once it's back to `'single'`.
+- **The visibility predicates themselves check for leftover data, not just
+  the gating field.** `shouldShowSpouseSection`/
+  `shouldShowParentIncomeSection` (`src/components/
+fafsa-application-visibility.ts`) return true when `maritalStatus ===
+'married'`/`dependencyStatus === 'dependent'` _or_ when the
+  corresponding section already has data in it — so switching marital
+  status from married back to single, having already typed spouse info,
+  leaves the spouse fieldset visible (and editable) instead of hiding it.
+  The reasoning: validation not erroring on that stale data (previous
+  bullet) is not the same as it being invisible — that data is still
+  exactly what would be submitted if the user hit submit right now, and
+  silently hiding it would leave them unaware of what they're about to
+  send. Keeping the section visible surfaces that, and leaving it editable
+  (rather than read-only) lets the user clear it themselves if it's no
+  longer relevant, rather than the form doing it for them. A number field
+  needs `typeof value === 'number'`, not a nullish check, for this same
+  "has data" test — a touched-but-blank number field stores `null`, not
+  `undefined` (see `setValue` above), so a nullish check alone wouldn't
+  distinguish "cleared" from "never touched," and `0` needs to still count
+  as real entered data rather than being coalesced away. Both predicates
+  are exported, plain functions (not defined inline in JSX) specifically
+  so they're unit-testable without rendering — `.test.ts`, no DOM — the
+  same reasoning behind pulling `focusFirstInvalidField` into its own
+  module.
+- **Submit is one more context method (`validateForSubmit`), not a
+  parallel validation path.** It runs the strict schema against the
+  current `app` and returns the parse result directly, so the caller
+  (`useSubmitFafsaApplication`) can branch on success without a second
+  parse. On failure, it also dispatches `VALIDATE_FOR_SUBMIT` (a reducer
+  action alongside `SET_VALUE`/`TOUCH`) — same idea as
+  `SET_VALUE`/`TOUCH`, but running the _strict_ schema and touching
+  _every_ path with an error, not just one keypath — so a field the user
+  never reached still shows its message the moment a submit is attempted,
+  not just fields that happened to already be touched.
+- **`hasAttemptedSubmit` (reducer state) makes post-submit errors persist
+  as the user keeps editing, instead of vanishing the instant any field
+  changes.** A real bug, caught in manual testing, not a hypothetical:
+  submitting a blank form correctly flagged every required field — but
+  filling in just the first one made _every other_ field's error
+  disappear too. The cause was `SET_VALUE` always re-validating with the
+  _draft_ schema on every edit, unconditionally, even right after
+  `VALIDATE_FOR_SUBMIT` had just populated `errors` from the _strict_
+  schema. The draft schema treats a field that's still absent from `app`
+  as "not yet touched" (correct for normal progressive validation, wrong
+  immediately after a failed submit, where "still blank" means "still
+  invalid," not "not yet reached"). `hasAttemptedSubmit` starts `false`
+  and flips to `true` the first time `VALIDATE_FOR_SUBMIT` runs, and
+  `SET_VALUE` checks it: before a submit attempt, keep using the draft
+  schema exactly as before; after one, switch to the strict schema for
+  every subsequent edit too, so a field that's still blank keeps failing
+  validation (and therefore keeps displaying, since it's already touched
+  from the `VALIDATE_FOR_SUBMIT` dispatch) instead of silently reading as
+  "unvisited." It never resets back to `false` — once a submit has been
+  attempted, the form stays in this stricter validation mode for the rest
+  of the session, which matches how most production forms behave once a
+  user has tried to submit.
+- **That dispatch is wrapped in `flushSync`** (from `react-dom`), the one
+  place in this codebase that reaches for it. Every other `dispatch` call
+  can afford to let React batch and re-render on its own schedule, but
+  `validateForSubmit`'s caller needs to immediately query the DOM
+  afterward for the first now-invalid field and focus it — which only
+  works if the DOM has actually been updated with the new `data-invalid`
+  attributes by the time `validateForSubmit()` returns, not on React's own
+  timing. This is React's own documented use case for `flushSync`
+  ("immediately read something from the DOM, like scroll into view or
+  focus an element" after a state update) — not a workaround, the
+  textbook scenario.
+- **`data-invalid`, not `aria-invalid`, is what the focus-jump queries
+  for.** Every field component already sets `aria-invalid` for assistive
+  tech, but `RadioGroup`'s individual radios deliberately don't (see
+  `Accessibility approach` — it isn't a supported property on
+  `role="radio"`), so a selector keyed on `aria-invalid="true"` would
+  silently skip an invalid radio group. `data-invalid` is a plain,
+  ARIA-unconstrained attribute every field type sets identically
+  (`Text`/`Number`/`Date`/`SelectInput` on their one input,
+  `RadioGroup` only on its _first_ option — an error there means nothing
+  is selected, since picking any option resolves it immediately via
+  `onChange`, so the first option is the sensible place to land focus),
+  omitted entirely rather than set to `"false"` so
+  `document.querySelector('[data-invalid="true"]')` unambiguously finds
+  the first genuinely-invalid control in DOM order.
+- **The `<form>` has `noValidate`.** A real bug, caught in manual testing:
+  with two fields invalid at once — a too-young date of birth and a
+  negative student income — submitting focused student income instead of
+  date of birth, even though date of birth comes first in the form.
+  Cause: `NumberInput` sets a native `min` attribute (a UX hint only — see
+  `field-props.ts`), and _having_ one on any field is enough to turn on
+  the browser's own native constraint validation for the whole form. A
+  negative student income violates that native `min`, and the browser's
+  own behavior on a native-invalid submit attempt is to block the
+  `submit` event entirely — React's `onSubmit` (and everything inside it:
+  `attemptSubmit`, `validateForSubmit`, `focusFirstInvalidField`) never
+  ran at all — and instead focus whatever _it_ considers the first
+  invalid field by its own native rules. Date of birth has no native
+  attribute that can express "student must be at least 14" (that's a
+  business rule, not an HTML constraint), so natively it looked
+  completely valid, and native validation focused student income instead
+  — skipping right past the field that should have won by DOM order.
+  `noValidate` disables that native interception so the schema (and
+  `focusFirstInvalidField`'s DOM-order search) is the _only_ thing
+  deciding what counts as invalid and where focus goes, which was already
+  the intent — `min` was only ever meant to be a soft UX nicety (arrow-key
+  stepping floor), and `noValidate` is what actually keeps it from being
+  more than that.
+- **`useSubmitFafsaApplication`** (`src/hooks/use-submit-fafsa-application.ts`)
+  owns submit _logic_, not DOM/focus: its `attemptSubmit(event)` calls
+  `validateForSubmit()` and returns `false` on failure — no simulated
+  request is made (the assignment's "prevent submission if there are
+  validation errors" is enforced by simply never reaching that code) — or,
+  on success, logs the validated, schema-transformed payload (trimmed
+  strings, uppercased state code — the actual parsed data, not the raw
+  draft state, "so it can be verified"), waits one second (`await new
+Promise(resolve => setTimeout(resolve, 1000))`, standing in for a real
+  API call), reports success, and returns `true`. Status
+  (`idle`/`submitting`/`success`) is local `useState` in the hook, not
+  context — nothing outside the submit button itself needs to know
+  whether a submission is in flight. `attemptSubmit` deliberately doesn't
+  touch the DOM at all (see the next bullet) — it returns a plain boolean
+  and lets the caller decide what "failure" should look like.
+- **Focus management on a failed submit belongs to `fafsa-application.tsx`,
+  not the hook.** `FafsaApplicationForm`'s own `handleSubmit` wraps
+  `attemptSubmit`: `await`s it, and if it returned `false`, calls
+  `focusFirstInvalidField()` (`src/utils/focus-first-invalid-field.ts` — a
+  tiny, framework-free `document.querySelector('[data-invalid="true"]')
+?.focus()`). The reasoning: "where should focus land when validation
+  fails" is a property of _this specific form's rendered layout_ — a
+  concern of the component that actually renders the DOM — not of a hook
+  whose job is deciding success/failure and running the (simulated) API
+  call. A different form built on the same hook might reasonably want
+  different failure UX (an error banner instead of a focus jump, say)
+  without needing to touch `useSubmitFafsaApplication` at all. Splitting
+  the DOM logic into its own tiny utility (rather than inlining the
+  `querySelector` call in the component) also makes its "nothing matched"
+  branch trivially unit-testable in isolation
+  (`focus-first-invalid-field.test.ts`) — that branch can't actually be
+  triggered through the real form (a failed `validateForSubmit` always
+  means _something_ is marked `data-invalid`), so it needs a fixture built
+  by hand rather than a full-form scenario. One genuine subtlety this
+  split surfaced: `handleSubmit` is `async` and `await`s `attemptSubmit`
+  before deciding whether to focus — `await` always defers its
+  continuation to a microtask _even when the awaited value is already
+  resolved_, so the focus-jump runs strictly after the triggering click
+  event has finished, not synchronously within it. Tests that assert on
+  `document.activeElement` after a simulated click have to account for
+  that (wrap the click in `await act(async () => { ... })`, not just fire
+  it and assert immediately) — see `fafsa-application.test.tsx`.
+- **`SubmitButton` is purely presentational** — it receives `status` as a
+  prop and renders a `<button type="submit">` (disabled while submitting)
+  plus a success message, both driven by that one value; it has no
+  `useFafsaAppContext` call of its own. The success message region is
+  `role="status"`/`aria-live="polite"` and, like `ShowWhen`'s announcement
+  region, always rendered (never conditionally mounted) so the live
+  region exists in the DOM before its text changes — the same
+  reliability concern as `ShowWhen`, except this message is meant to be
+  _seen_ too, not just heard, so unlike `ShowWhen`'s it isn't visually
+  hidden.
 
 See `Validation strategy` above for the closely related note on why a
-blurred-but-blank field must commit `''`/`null` rather than `undefined`.
+blurred-but-blank field must commit `''`/`null` rather than `undefined`,
+and on the `.prefault({})` fix that makes an entirely-untouched section
+produce per-field errors instead of one opaque section-level one — without
+it, an entirely-untouched Student Info section would have no `data-invalid`
+anywhere in it for the focus-jump above to find.
 
 ## Testing strategy
 
@@ -501,6 +690,24 @@ blurred-but-blank field must commit `''`/`null` rather than `undefined`.
   component and queries it by accessible role — this pattern (query by role/label,
   not by test ID or CSS selector) will be the default approach for form field tests
   going forward, since it doubles as a check that the markup is accessible.
+- **A `if (result.success) return;` (or `if (!result.success) { ... }`)
+  immediately after an `expect(result.success).toBe(...)` on a Zod
+  `safeParse()` result is a TypeScript-narrowing guard, not a second,
+  redundant runtime check.** `safeParse()` returns a discriminated union
+  (`{ success: true; data } | { success: false; error }`), and a Jest
+  assertion doesn't narrow a TypeScript union the way an `if` does — only
+  control flow does. Without the guard, accessing `result.error` afterward
+  wouldn't type-check. The `expect(...)` line above it is what actually
+  fails the test at runtime if the assumption is wrong; by the time the
+  guard is reached, that's already been proven true, so its `return` (or
+  the body it wraps) is effectively dead code that exists only to satisfy
+  the compiler — worth calling out since, read on its own, it can look
+  like a stray early-exit that silently skips the rest of a test rather
+  than what it actually is. Used as a guard clause (`if (result.success)
+return;`, unindenting the rest of the test) in the two tests with a long
+  run of assertions afterward, and as a wrapping `if (!result.success) {
+... }` in shorter ones — see the comment at the first occurrence in
+  `fafsa-application.schema.test.ts` for the fuller explanation.
 - `pnpm test` collects code coverage by default (`jest --coverage`, configured in
   `jest.config.cjs`); `pnpm test:watch` skips it to keep local iteration fast.
   Coverage is scoped to `src/**/*.{ts,tsx}`, excluding the app entrypoint
@@ -556,9 +763,74 @@ blurred-but-blank field must commit `''`/`null` rather than `undefined`.
   region's own behavior — present with `aria-live="polite"` and no text
   before any toggle, and its text reads `"{label} shown"`/`"{label}
 hidden"` after the gating field actually changes in each direction.
+- **The submit flow is tested at four levels**, matching how the logic
+  itself is layered: `fafsa-app-reducer.test.ts` covers
+  `VALIDATE_FOR_SUBMIT` and `hasAttemptedSubmit` as plain functions (every
+  required field errors individually on a fully-empty app — the concrete
+  regression test for the `.prefault({})` fix in `Validation strategy` —
+  already-touched paths survive alongside newly-touched ones, a fully
+  valid app produces no errors, and — the regression test for the
+  `hasAttemptedSubmit` bug in `State management` — `SET_VALUE` after a
+  failed `VALIDATE_FOR_SUBMIT` keeps every other still-blank field's error
+  instead of silently reverting to draft-schema behavior).
+  `fafsa-app-provider.test.tsx` covers `validateForSubmit` itself via
+  `renderHook`: a failing call returns `{ success: false }` and leaves
+  every erroring field's `displayedErrors` populated (proving the
+  `flushSync`'d dispatch actually lands), a passing call returns the
+  schema-_transformed_ data (uppercased state code), not the raw draft.
+  `use-submit-fafsa-application.test.tsx` covers `attemptSubmit` itself
+  against a real (if minimal) DOM — only `studentInfo.firstName`/
+  `studentInfo.lastName` are actually rendered; every other required field
+  is filled by calling `useField(...).commit(...)` directly, since
+  `validateForSubmit` always runs the complete real schema regardless of
+  which fields happen to be mounted — using fake timers for the 1-second
+  delay and a `console.log` spy: an invalid submission performs no
+  simulated request at all and leaves `status` at `'idle'`; a valid one
+  disables the button, logs the transformed payload, and — after
+  advancing the fake timer — re-enables the button and shows the success
+  message. Notably, this file does _not_ assert on focus at all anymore —
+  that's no longer this hook's concern. `fafsa-application.test.tsx`
+  covers what moved to the component: submitting the real, full form
+  empty moves focus to the actual first field in the rendered DOM
+  (`studentInfo.firstName`); a second test fills out every one of the
+  ~14 real fields and submits, confirming nothing gets refocused and the
+  success path completes end to end — this is also the one test in the
+  suite that exercises the whole rendered form as a real user would, not
+  through a minimal harness; a third test is the concrete regression
+  guard for the `noValidate` bug in `State management` — fills the whole
+  form validly except for an out-of-native-constraint date of birth (too
+  young) _and_ an in-native-constraint negative student income, and
+  confirms focus lands on date of birth specifically, since it comes
+  first in the form (this test would have silently passed against the
+  wrong field, or failed with focus stuck on `<body>`, before
+  `noValidate` was added — the bug was actually found in manual browser
+  testing first, then reproduced here by checking whether the native
+  `submit` event even reached React's handler at all). `focus-first-invalid-field.test.ts` covers
+  the extracted DOM utility directly: focuses the first of several
+  `data-invalid="true"` elements in document order, and is a no-op when
+  none exist — the "nothing invalid" branch that isn't reachable through
+  the real form at all (a failed `validateForSubmit` always means
+  _something_ is marked invalid), so it's tested against a hand-built
+  fixture instead.
+- **`shouldShowSpouseSection`/`shouldShowParentIncomeSection` are unit
+  tested directly** (`fafsa-application-visibility.test.ts`, plain
+  functions against a `FafsaApplicationDraft` object, no rendering) —
+  false on a completely empty app, true while married/dependent even with
+  no section data yet, false once single/independent with no leftover
+  section data, and (the concrete regression coverage for the "don't hide
+  data the user would still be submitting" behavior) true once
+  single/independent again if any field in that section still has data —
+  one `it.each` across `firstName`/`lastName`/`ssn` for the spouse case,
+  plus a `parentIncome: 0` case proving a real `0` still counts as data
+  rather than being treated as blank, and a `parentIncome: null` case
+  proving a touched-then-cleared field (which `NumberInput` stores as
+  `null`, not `undefined`) is correctly treated as _not_ having data.
+  `fafsa-application.test.tsx` adds the integration-level proof that the
+  real, rendered form is actually wired to these functions: type into the
+  spouse/parent-income field, switch back to single/independent, confirm
+  the field is still rendered with its value intact.
 - Further test-strategy decisions (whether automated accessibility checks
-  like `axe-core` are integrated) are TBD until the form is submittable
-  end-to-end.
+  like `axe-core` are integrated) are TBD.
 
 ## Time spent
 
@@ -566,3 +838,8 @@ hidden"` after the gating field actually changes in each direction.
 1hr 15min - Typed keypaths, form context/reducer/hook, text/number/date inputs
 1hr 10min - Radio group, select dropdown, and conditional-field visibility
 20min - Safari keyboard-nav caveat write-up; ShowWhen live-region announcement
+1hr - Submit button: strict-schema validation, focus-first-invalid-field, simulated API call, and the .prefault({}) schema fix it uncovered
+25min - Bug fix: errors vanishing on edit after a failed submit (hasAttemptedSubmit)
+25min - Moved focus management from useSubmitFafsaApplication into fafsa-application.tsx
+25min - Kept hidden sections visible when they still hold data the user would be submitting
+30min - Bug fix: native min-attribute constraint validation hijacking submit/focus (noValidate)

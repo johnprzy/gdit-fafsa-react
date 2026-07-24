@@ -10,6 +10,7 @@ export function SelectInput<V extends string>({
 }: SelectInputProps<V>) {
   const { value, displayedErrors, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
+  const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = (event: React.FocusEvent<HTMLSelectElement>) => {
     // The native <select> can only ever emit '' (our own placeholder
@@ -29,8 +30,10 @@ export function SelectInput<V extends string>({
         className={styles.input}
         defaultValue={value ?? ''}
         onBlur={handleBlur}
-        aria-invalid={displayedErrors.length > 0}
+        aria-invalid={isInvalid}
         aria-describedby={errorId}
+        // See the comment on data-invalid in text-input.tsx.
+        data-invalid={isInvalid || undefined}
       >
         {/*
           `disabled`, not `hidden` — `hidden` removes the option from the
