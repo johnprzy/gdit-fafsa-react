@@ -52,7 +52,10 @@ pnpm preview    # serve the production build locally
 
 ## Project status
 
-This repository currently contains the project scaffold (build tooling, test setup,
-linting/formatting, and documentation skeleton). Form fields, validation rules, and
-accessibility features are implemented incrementally on top of this base — see git
-history and `DECISIONS.md` for progress and reasoning.
+The form is functionally complete: every FAFSA field and section (student info,
+household, spouse, financial, residence), all 7 required validation rules, conditional
+field visibility, currency-formatted income fields, blur-time and submit-time
+validation with an error summary plus focus management, and a simulated submit flow.
+Remaining gaps are manual screen reader testing (VoiceOver/NVDA) and automated
+accessibility tooling (axe-core/Lighthouse) — see `DECISIONS.md` for full design
+rationale, trade-offs, and what's still open.

@@ -20,6 +20,7 @@ export const FafsaAppProvider: React.FunctionComponent<{
       app: state.app,
       errors: state.errors,
       touched: state.touched,
+      hasAttemptedSubmit: state.hasAttemptedSubmit,
       getValue: <P extends FafsaPath>(keypath: P) =>
         // `??` (not `||`) coalesces only null/undefined, preserving falsy-
         // but-set values like 0. A stored `null` (see setValue) reads back

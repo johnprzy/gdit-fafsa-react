@@ -252,11 +252,10 @@ label }` pair sitting next to each `<RadioGroup>` call site that could
 
 ## Accessibility approach
 
-This section covers what's implemented so far — the text/number/date field
-primitives (`TextInput`/`NumberInput`/`DateInput`) and their error wiring.
-Radio groups, the state dropdown, an error summary, and full-form
-screen-reader/keyboard testing are deferred to a follow-up pass, along with
-the rest of this document.
+This section covers accessibility decisions across every field type built so
+far — text/number/date/currency inputs, radio groups, the state dropdown,
+and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
+(axe-core/Lighthouse) testing are still deferred to a follow-up pass.
 
 - **Every field is a real `<label htmlFor>` / `<input id>` pair**, not a
   placeholder-as-label or an ARIA-only association — this is what makes the
@@ -365,23 +364,26 @@ the rest of this document.
     DOM, so it costs one extra render pass, not an extra paint.
 - **Focus moves to the first invalid field on a failed submit** — see
   `State management` below for how `data-invalid` and `validateForSubmit`
-  make that possible, and `Not yet addressed` for what's still missing
-  around it (a full error summary).
-- **Not yet addressed, tracked for the next pass**: an error summary
-  (WCAG 2.1 AA success criterion 3.3.1, "Error Identification," benefits
-  from a single landmark listing every error with links to each field —
-  the focus-jump on failed submit gets the user to the _first_ problem,
-  but not an overview of _every_ problem); actual screen reader
+  make that possible, and the `ErrorSummary` bullets in that same section
+  for how the summary complements this without replacing it.
+- **`CurrencyInput`'s `type="text"` + `inputMode="decimal"` (instead of
+  `type="number"`) changes its accessibility-tree role from `spinbutton` to
+  `textbox`** — the tradeoff for being able to display "$5,000.00" at all,
+  since a native number input strips any non-digit character, including
+  "$" and thousands separators. `inputMode="decimal"` is what keeps a
+  numeric-friendly virtual keyboard on mobile despite the underlying
+  `type="text"`. See the `CurrencyInput` bullets in `State management` for
+  the rest of the reasoning.
+- **Not yet addressed, tracked for the next pass**: actual screen reader
   (VoiceOver/NVDA) and automated (axe-core/Lighthouse) testing.
 
 ## State management
 
 Plain React context + `useReducer`, no form library. This section covers
 the `FafsaAppProvider`/`useField` layer, every field type built on it —
-text/number/date inputs, radio groups, the state dropdown, and the
-`ShowWhen` conditional-visibility wrapper — and the submit flow. An error
-summary listing every problem at once (vs. today's "jump to the first
-one") is still a follow-up.
+text/number/date/currency inputs, radio groups, the state dropdown, and the
+`ShowWhen` conditional-visibility wrapper — the submit flow, and the error
+summary.
 
 - **Fields are addressed by a compile-time-checked dotted keypath**, not a
   bare `string`. `src/types/path.ts` defines a generic `Path<T>`/
@@ -674,6 +676,98 @@ Promise(resolve => setTimeout(resolve, 1000))`, standing in for a real
   _seen_ too, not just heard, so unlike `ShowWhen`'s it isn't visually
   hidden.
 
+- **`CurrencyInput` is `type="text"` + `inputMode="decimal"`, not
+  `type="number"`, so it can actually display formatted currency
+  ("$5,000.00") — the assignment explicitly requires Student/Parent Income
+  be "formatted as currency," and a native number input strips any
+  non-numeric character, including "$" and thousands separators, so there's
+  no way to show that formatting while staying `type="number"`. The
+  displayed value swaps representation on focus/blur rather than being
+  permanently formatted: on focus, the raw number (`5000`) replaces the
+  formatted string so the user edits plain digits, not a string with
+  embedded punctuation; on blur, `commit()` stores the parsed number
+  (schema-facing, exactly like `NumberInput`) and the field's own DOM value
+  is reformatted via `Intl.NumberFormat('en-US', { style: 'currency',
+currency: 'USD' }).format(...)` — same uncontrolled-input, direct-
+  `.value`-mutation pattern as every other field type (see the bullet
+  above), not a switch to a controlled input. Typed/pasted `$`/`,`
+  characters are stripped before parsing, and unparseable input (e.g. a
+  pasted non-numeric string) is treated the same as blank rather than as
+  `NaN`. USD's default fraction digits are already 2 (`$5,000.00`, not
+  `$5,000`/`$5,000.5`), confirmed empirically before relying on it, so no
+  explicit `minimumFractionDigits`/`maximumFractionDigits` is needed. One
+  consequence: `CurrencyInput` has no native `min` attribute (there's
+  nothing sensible to hint at without a numeric stepper), so it no longer
+  participates in the native constraint validation the `noValidate` bullet
+  above describes — `household.numberInHousehold`/`numberInCollege` (still
+  `NumberInput`) are the only fields left exercising that path, which is
+  why their regression test now uses those fields instead of student
+  income.
+- **`ErrorSummary` is additive, not a replacement for the existing
+  focus-first-invalid-field behavior.** The common WCAG/GOV.UK "error
+  summary" pattern moves focus to the summary itself on a failed submit, so
+  a screen reader user hears "N problems" before landing on any specific
+  field. This app already has a different, explicitly-confirmed behavior
+  from an earlier bug fix (the `noValidate` bullet above): focus moves
+  directly to the first invalid field in DOM order — confirmed as the
+  actual expected behavior during this project's own testing, not just a
+  convention chosen in the abstract. Rather than override that with the
+  summary-first pattern, `ErrorSummary` is deliberately a secondary,
+  non-focus-stealing artifact: it renders only once `hasAttemptedSubmit` is
+  true and at least one touched field still has an error, is announced via
+  `role="alert"` (chosen over the persistent `aria-live="polite"` pattern
+  `ShowWhen`/`SubmitButton` use, since the summary is a genuinely one-shot,
+  freshly-mounted event rather than a region that already exists and gets
+  repopulated), and lists every problem as an individually clickable entry
+  — but never receives focus automatically itself. A screen reader user
+  still gets taken straight to the first problem exactly as before, and can
+  additionally reach the summary and click (or Tab to) any entry to jump to
+  a different field. The tradeoff is explicit: this deviates from the more
+  common "focus the summary" pattern in favor of the behavior already
+  confirmed correct for this specific app, rather than treating the summary
+  as an oversight needing correction.
+- **Visibility is gated on `hasAttemptedSubmit`**, exposed through context
+  specifically for this. Before a submit is attempted, per-field errors on
+  blur are feedback enough — a summary appearing the moment a single field
+  is blurred blank, before any submit attempt, would be premature. Because
+  `hasAttemptedSubmit` never resets back to `false` (see the bullet on it
+  above), the summary also correctly disappears again if the user fixes
+  every remaining error by editing fields directly, without re-submitting —
+  its entries are recomputed from the live `errors`/`touched` context state
+  on every render, not snapshotted at the moment of the failed submit.
+- **Each entry is a `keypath` plus that field's own already-composed
+  message(s), not a separate "`{field name}`: `{message}`" string.** Every
+  `ERROR_MESSAGES` builder already embeds the friendly field name (see
+  `field-types.ts`/`error-messages.ts`), so an entry's message text is
+  already self-describing without a redundant prefix.
+- **`focusField(keypath)` (`src/utils/focus-field.ts`) is a new, parallel
+  utility to `focusFirstInvalidField`, not a generalization of it** —
+  `focusFirstInvalidField` finds whichever field is first, in DOM order,
+  that's currently `data-invalid`; `focusField` jumps to one _specific_,
+  named field regardless of its current validity, via a new
+  `data-field={keypath}` attribute every field component now also sets
+  (alongside its existing `data-invalid` boolean flag) unconditionally, not
+  just while invalid. `RadioGroup` sets both attributes only on its first
+  option, for the same reason described in the `data-invalid` bullet above
+  — an error/jump-target for a radio group naturally lands on its first
+  option. Each `ErrorSummary` entry's `onClick` calls
+  `focusField(entry.keypath)`, and is a `type="button"` (not the default
+  `type="submit"`) since it lives inside the `<form>` and would otherwise
+  trigger a submit on click.
+- **Entries are listed in schema/error-object order, not DOM/visual
+  order** — a deliberate simplification, not an oversight. The two orders
+  genuinely differ (e.g. `stateOfResidence` is declared last in the schema
+  but rendered second in the form; `dependencyStatus` is declared early but
+  rendered in the last fieldset), and matching visual order exactly would
+  mean either a second, hand-maintained field-order list kept in sync with
+  the form's actual layout, or querying the DOM for `[data-field]`
+  positions during render — a read-the-DOM-during-render pattern this
+  codebase otherwise avoids. Unlike the focus-jump bug this deliberately
+  doesn't reintroduce, a summary listing entries in a slightly different
+  order than the visual layout is a minor readability quirk, not a
+  functional one: every entry is independently clickable and jumps to the
+  correct field regardless of the list's own order.
+
 See `Validation strategy` above for the closely related note on why a
 blurred-but-blank field must commit `''`/`null` rather than `undefined`,
 and on the `.prefault({})` fix that makes an entirely-untouched section
@@ -829,17 +923,54 @@ hidden"` after the gating field actually changes in each direction.
   real, rendered form is actually wired to these functions: type into the
   spouse/parent-income field, switch back to single/independent, confirm
   the field is still rendered with its value intact.
+- **`CurrencyInput` is tested the same accessibility-tree-first way**
+  (`currency-input.test.tsx`): renders with no visible error initially;
+  blurring empty commits `null` and surfaces REQUIRED; a valid value is
+  reformatted as currency on blur and clears the error; a negative value
+  still surfaces `NEGATIVE_INCOME` while remaining formatted (e.g.
+  `-$1,000.00`); typed `$`/`,` characters are stripped before parsing;
+  focusing a formatted value shows the raw unformatted number, which
+  reformats again on blur; and unparseable pasted text is treated as blank,
+  not `NaN`. `fafsa-application.test.tsx`'s existing income-field
+  assertions were updated for the role change (`spinbutton` → `textbox`)
+  and to assert on the formatted string (`'$65,000.00'`) instead of a raw
+  number, and its `noValidate` regression test was re-targeted at
+  `household.numberInHousehold`/`numberInCollege` now that student income
+  no longer has a native `min` to violate (see the `CurrencyInput` bullet
+  in `State management`).
+- **`ErrorSummary` is tested with the same harness pattern as
+  `useSubmitFafsaApplication`** (`error-summary.test.tsx`): only
+  `studentInfo.firstName`/`studentInfo.lastName` are actually rendered,
+  every other required field is filled by calling `useField(...).commit(...)`
+  directly, and a button calls `validateForSubmit()` directly rather than
+  going through the full submit hook, since only `hasAttemptedSubmit`/
+  `errors`/`touched` matter for this component. Covers: no summary before
+  any submit attempt, even with a touched/blurred invalid field; no summary
+  after a submit attempt if the whole app is valid; singular vs. plural
+  heading wording; each entry's click handler moving focus to its
+  corresponding field; and — the regression coverage for the
+  `hasAttemptedSubmit`-never-resets behavior — the summary disappearing
+  again once every error is fixed by hand, without ever re-clicking submit.
+  `fafsa-application.test.tsx`'s existing empty-submit test additionally
+  asserts the summary appears alongside the focus-jump and that clicking a
+  non-first entry (last name) moves focus there, and its valid-submission
+  test asserts no summary renders when there's nothing wrong.
+- **`focusField` is tested directly** (`focus-field.test.ts`), mirroring
+  `focus-first-invalid-field.test.ts`: focuses the element whose
+  `data-field` matches a given keypath, and is a no-op when nothing
+  matches.
 - Further test-strategy decisions (whether automated accessibility checks
   like `axe-core` are integrated) are TBD.
 
-## Time spent
+## Time spent (estimate)
 
 1hr 30min - Schema definition and validation logic
 1hr 15min - Typed keypaths, form context/reducer/hook, text/number/date inputs
-1hr 10min - Radio group, select dropdown, and conditional-field visibility
-20min - Safari keyboard-nav caveat write-up; ShowWhen live-region announcement
-1hr - Submit button: strict-schema validation, focus-first-invalid-field, simulated API call, and the .prefault({}) schema fix it uncovered
-25min - Bug fix: errors vanishing on edit after a failed submit (hasAttemptedSubmit)
-25min - Moved focus management from useSubmitFafsaApplication into fafsa-application.tsx
-25min - Kept hidden sections visible when they still hold data the user would be submitting
-30min - Bug fix: native min-attribute constraint validation hijacking submit/focus (noValidate)
+1hr 15min - Radio group, select dropdown, and conditional-field visibility
+15min - Safari keyboard-nav caveat write-up; ShowWhen live-region announcement
+30min - Submit button: strict-schema validation, focus-first-invalid-field, simulated API call, and the .prefault({}) schema fix it uncovered
+15min - Bug fix: errors vanishing on edit after a failed submit (hasAttemptedSubmit)
+15min - Moved focus management from useSubmitFafsaApplication into fafsa-application.tsx
+15min - Kept hidden sections visible when they still hold data the user would be submitting
+15min - Bug fix: native min-attribute constraint validation hijacking submit/focus (noValidate)
+30min - Currency formatting for Student/Parent Income (CurrencyInput, focus/blur value swap) and error summary

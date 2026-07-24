@@ -56,12 +56,15 @@ export function RadioGroup<V extends string>({
                 commit(option.value as Parameters<typeof commit>[0])
               }
               aria-describedby={errorId}
-              // Only on the first option, not every one — an error here
-              // means nothing in the group is selected (selecting any
-              // option resolves it immediately via onChange), so the
-              // first option is the sensible place to land focus. See the
-              // comment on data-invalid in text-input.tsx.
+              // Both only on the first option, not every one — an error
+              // (or a jump-to-this-field request) means landing somewhere
+              // in the group, and selecting any option resolves the group
+              // as a whole immediately via onChange, so the first option
+              // is the sensible, single place to land focus either way.
+              // See the comments on data-invalid/data-field in
+              // text-input.tsx.
               data-invalid={(index === 0 && isInvalid) || undefined}
+              data-field={index === 0 ? keypath : undefined}
             />
             <label htmlFor={optionId}>{option.label}</label>
           </span>

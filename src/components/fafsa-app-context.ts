@@ -10,6 +10,16 @@ export interface FafsaAppContextValue {
   app: FafsaApplicationDraft;
   errors: Record<string, FieldError[]>;
   touched: ReadonlySet<FafsaPath>;
+  /**
+   * True from the first failed `validateForSubmit()` call onward (see
+   * `fafsa-app-reducer.ts`'s `VALIDATE_FOR_SUBMIT`), never reset back to
+   * false. `ErrorSummary` uses this to stay hidden until the user has
+   * actually tried to submit — before that, per-field errors on blur are
+   * feedback enough; a top-of-form summary appearing the moment a single
+   * field is blurred blank, before a submit has even been attempted,
+   * would be premature and naggy.
+   */
+  hasAttemptedSubmit: boolean;
   getValue: <P extends FafsaPath>(
     keypath: P,
   ) => PathValue<FafsaApplicationDraft, P> | undefined;

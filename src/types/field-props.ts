@@ -21,6 +21,13 @@ export type TextInputProps = FieldInputProps<TextPath>;
  */
 export type NumberInputProps = FieldInputProps<NumberPath> & { min?: number };
 export type DateInputProps = FieldInputProps<DatePath>;
+/**
+ * No `min` prop, unlike `NumberInputProps` — a currency field is
+ * `type="text"` under the hood (so it can display "$1,234"), which has no
+ * native stepper/spinner for a floor value to hint at. The schema's own
+ * `NEGATIVE_INCOME` check remains the actual source of truth regardless.
+ */
+export type CurrencyInputProps = FieldInputProps<NumberPath>;
 
 export interface RadioOption<V extends string> {
   value: V;

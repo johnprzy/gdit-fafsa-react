@@ -9,11 +9,13 @@ import {
 import { FafsaAppProvider } from './fafsa-app-provider';
 import { TextInput } from './text-input';
 import { NumberInput } from './number-input';
+import { CurrencyInput } from './currency-input';
 import { DateInput } from './date-input';
 import { RadioGroup } from './radio-group';
 import { SelectInput } from './select-input';
 import { ShowWhen } from './show-when';
 import { SubmitButton } from './submit-button';
+import { ErrorSummary } from './error-summary';
 import { useSubmitFafsaApplication } from '../hooks/use-submit-fafsa-application';
 import { focusFirstInvalidField } from '../utils/focus-first-invalid-field';
 import {
@@ -75,6 +77,7 @@ const FafsaApplicationForm: React.FunctionComponent = () => {
     // by making sure native validation can't block or redirect submission
     // on its own.
     <form onSubmit={handleSubmit} noValidate>
+      <ErrorSummary />
       <fieldset>
         <legend>Student Info</legend>
         <TextInput
@@ -145,19 +148,17 @@ const FafsaApplicationForm: React.FunctionComponent = () => {
           legend={fieldLabel(FieldType.DEPENDENCY_STATUS)}
           options={DEPENDENCY_STATUS_OPTIONS}
         />
-        <NumberInput
+        <CurrencyInput
           keypath="income.studentIncome"
           label={fieldLabel(FieldType.STUDENT_INCOME)}
-          min={0}
         />
         <ShowWhen
           when={shouldShowParentIncomeSection}
           label={fieldLabel(FieldType.PARENT_INCOME)}
         >
-          <NumberInput
+          <CurrencyInput
             keypath="income.parentIncome"
             label={fieldLabel(FieldType.PARENT_INCOME)}
-            min={0}
           />
         </ShowWhen>
       </fieldset>

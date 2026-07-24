@@ -27,8 +27,9 @@ export const DateInput: React.FunctionComponent<DateInputProps> = ({
         placeholder={placeholder}
         aria-invalid={isInvalid}
         aria-describedby={errorId}
-        // See the comment on data-invalid in text-input.tsx.
+        // See the comments on data-invalid/data-field in text-input.tsx.
         data-invalid={isInvalid || undefined}
+        data-field={keypath}
         onBlur={handleBlur}
         defaultValue={value}
       />

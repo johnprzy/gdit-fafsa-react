@@ -32,8 +32,9 @@ export function SelectInput<V extends string>({
         onBlur={handleBlur}
         aria-invalid={isInvalid}
         aria-describedby={errorId}
-        // See the comment on data-invalid in text-input.tsx.
+        // See the comments on data-invalid/data-field in text-input.tsx.
         data-invalid={isInvalid || undefined}
+        data-field={keypath}
       >
         {/*
           `disabled`, not `hidden` — `hidden` removes the option from the
