@@ -26,6 +26,16 @@ describe('spouseSchema', () => {
       );
     }
   });
+
+  it('still validates name format when a value is present', () => {
+    const result = spouseSchema.safeParse({ firstName: 'John3' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(codeAt(result.error.issues, 'firstName')).toBe(
+        FafsaErrorCode.INVALID_NAME_FORMAT,
+      );
+    }
+  });
 });
 
 describe('spouseDraftSchema', () => {

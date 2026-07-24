@@ -23,6 +23,7 @@ type AgeMessage = (minAge: number) => string;
 interface ErrorMessages {
   [FafsaErrorCode.REQUIRED]: FieldMessage;
   [FafsaErrorCode.INVALID_SSN_FORMAT]: FieldMessage;
+  [FafsaErrorCode.INVALID_NAME_FORMAT]: FieldMessage;
   [FafsaErrorCode.INVALID_DATE_FORMAT]: FixedMessage;
   [FafsaErrorCode.STUDENT_TOO_YOUNG]: AgeMessage;
   [FafsaErrorCode.NEGATIVE_INCOME]: FieldMessage;
@@ -39,6 +40,8 @@ export const ERROR_MESSAGES: ErrorMessages = {
     `${fieldLabel(fieldType)} is required.`,
   [FafsaErrorCode.INVALID_SSN_FORMAT]: (fieldType) =>
     `${fieldLabel(fieldType)} must be in the format XXX-XX-XXXX.`,
+  [FafsaErrorCode.INVALID_NAME_FORMAT]: (fieldType) =>
+    `${fieldLabel(fieldType)} may only contain letters, spaces, hyphens, and apostrophes.`,
   [FafsaErrorCode.INVALID_DATE_FORMAT]: () =>
     'Enter a valid date of birth in YYYY-MM-DD format.',
   [FafsaErrorCode.STUDENT_TOO_YOUNG]: (minAge) =>

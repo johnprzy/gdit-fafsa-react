@@ -4,6 +4,9 @@ import { FieldType } from './field-types';
 import { ERROR_MESSAGES } from './error-messages';
 
 const SSN_PATTERN = /^\d{3}-\d{2}-\d{4}$/;
+// \p{L} (any Unicode letter) rather than a-zA-Z, so an accented name
+// (e.g. "José") isn't rejected — but digits and symbols are.
+const NAME_PATTERN = /^[\p{L}][\p{L}' -]*$/u;
 
 /**
  * Every field schema below is written once, tolerant of a blank value
@@ -61,10 +64,21 @@ export function required<T>(
     .transform((value) => value as T);
 }
 
-export function trimmedString() {
+export function personName(fieldType: FieldType) {
   return z
     .string()
     .nullish()
+    .superRefine((value, ctx) => {
+      if (isBlank(value)) return;
+      if (!NAME_PATTERN.test(value!.trim())) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            ERROR_MESSAGES[FafsaErrorCode.INVALID_NAME_FORMAT](fieldType),
+          params: { code: FafsaErrorCode.INVALID_NAME_FORMAT },
+        });
+      }
+    })
     .transform((value) => value?.trim());
 }
 

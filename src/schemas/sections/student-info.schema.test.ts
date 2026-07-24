@@ -81,6 +81,19 @@ describe('studentInfoSchema', () => {
     }
   });
 
+  it('firstName: rejects a name containing digits with INVALID_NAME_FORMAT', () => {
+    const result = studentInfoSchema.safeParse({
+      ...validStudent,
+      firstName: 'Jane2',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(codeAt(result.error.issues, 'firstName')).toBe(
+        FafsaErrorCode.INVALID_NAME_FORMAT,
+      );
+    }
+  });
+
   it('ssn: rejects an invalid SSN format with INVALID_SSN_FORMAT', () => {
     const result = studentInfoSchema.safeParse({
       ...validStudent,

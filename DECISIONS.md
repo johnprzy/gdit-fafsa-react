@@ -131,7 +131,7 @@ incrementally as the project progresses.
   string-matching messages, and makes messages easy to change or localize
   later without breaking anything that depends on the failure reason.
 - **Required-ness is a wrapper, not a second implementation.** Every field
-  primitive in `src/schemas/shared/primitives.ts` (`trimmedString`, `ssn`,
+  primitive in `src/schemas/shared/primitives.ts` (`personName`, `ssn`,
   `nonNegativeNumber`, `positiveInteger`) is written once, tolerant of a
   blank value (never complains about "missing," only validates format when
   something is present). A single generic `required(schema, fieldLabel)`
@@ -145,6 +145,22 @@ incrementally as the project progresses.
   check copy-pasted into both; that meant every rule change had to be kept
   in sync across two implementations by hand. `required()` removes that
   duplication entirely — there's exactly one implementation per field type.
+- **Names are validated for format, not just presence — a real bug, not a
+  hypothetical.** `firstName`/`lastName` (student and spouse) originally
+  used a bare `trimmedString()` that accepted anything, including digits —
+  a value like `"Jane2"` passed straight through. `personName(fieldType)`
+  replaces it, structured exactly like `ssn()`: a value is only checked
+  once it's non-blank (required-ness stays a separate, orthogonal concern
+  layered on by `required()`, same as every other primitive here), and its
+  pattern (`/^[\p{L}][\p{L}' -]*$/u`) accepts any Unicode letter plus
+  spaces/hyphens/apostrophes — so `"José"`, `"Mary-Jane"`, and `"O'Brien"`
+  all remain valid — while rejecting digits and other symbols, with a new
+  `INVALID_NAME_FORMAT` code/message alongside the others in
+  `error-codes.ts`/`error-messages.ts`. `trimmedString()` itself was
+  removed rather than left dead code — once both name fields moved to
+  `personName()`, it had no remaining call site: every field bound to
+  `TextInput` in this schema is either a name or an SSN, and SSNs already
+  had their own dedicated format check.
 - **Field names are a `FieldType` enum, not raw strings, at every schema
   call site.** `src/schemas/shared/field-types.ts` defines `FieldType`
   (`FIRST_NAME`, `SSN`, `SPOUSE_SSN`, `PARENT_INCOME`, etc. — an `as const`
@@ -298,6 +314,29 @@ and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
   what makes it easy to miss if Safari isn't specifically tested with
   default settings. Worth keeping in mind (and mentioning up front) for
   anyone testing this app's keyboard navigation in Safari.
+- **`focusField()`/`focusFirstInvalidField()` landing on a radio group's
+  first option genuinely moves focus there (`document.activeElement` is
+  correct), but Chrome showed no visible ring at all — a real bug, found
+  by checking in an actual browser, not just jsdom.** Confirmed the root
+  cause empirically: `document.activeElement.matches(':focus-visible')`
+  evaluated to `false` for the radio in this exact scenario (focus moved
+  programmatically, as a side effect of clicking a _different_ element —
+  an `ErrorSummary` entry), while the identical situation for a text
+  input (`focusFirstInvalidField()` landing on `studentInfo.firstName`
+  after a failed submit) had `:focus-visible` evaluate `true` and showed
+  its usual ring. Chrome's `:focus-visible` heuristic is apparently
+  stricter for native radio/checkbox controls than for text-like inputs
+  in this "focus moved by script, not the direct target of the pointer
+  event" case — same underlying mechanism, different outcome per control
+  type. Fixed with a plain `:focus` (not `:focus-visible`) rule scoped to
+  `.radioOption input` in `field-input.module.scss`, so the ring shows
+  regardless of that heuristic. Deliberately not something this project's
+  automated tests can cover: `jest.config.cjs` maps every `.scss` import
+  to `identity-obj-proxy` (see `Styling approach`), so Jest never sees real
+  CSS at all, and jsdom doesn't implement `:focus-visible` heuristics
+  realistically either — this was verified the same way the Safari
+  Tab-stop caveat above was, by checking in an actual browser (Chrome, via
+  browser automation) rather than through the test suite.
 - **A field's total height stays constant whether or not its error is
   shown, so an error appearing on one field never shifts every field below
   it.** Each field is now wrapped in a `position: relative` container
@@ -703,6 +742,28 @@ currency: 'USD' }).format(...)` — same uncontrolled-input, direct-
   `NumberInput`) are the only fields left exercising that path, which is
   why their regression test now uses those fields instead of student
   income.
+- **An invalid character (e.g. a letter) is left alone while the user is
+  typing, and only rejected on blur — deliberately, not as an oversight.**
+  Because `type="text"` (see above) has none of a native number input's
+  own rejection of non-numeric characters, a value like `"500a"` can be
+  typed at all; on blur, parsing it fails and the field is cleared (not
+  just the underlying committed value, which was the original bug here —
+  see the next bullet) so the display matches the REQUIRED error that
+  appears alongside it, the same as any other blank required field.
+  Blur, not change, is the deliberate choice: clearing mid-keystroke would
+  fight whatever the user is in the middle of typing (e.g. pasting a
+  formatted amount that briefly contains a stray character before the
+  rest of the paste lands), whereas blur is already the point where every
+  other field in this app commits and validates.
+- **The bug that fix replaced: the NaN branch used to commit `null`
+  without clearing the field's own displayed value.** A value that failed
+  to parse on blur (e.g. `"500a"`) correctly flipped the underlying
+  committed value to `null` (surfacing REQUIRED), but the DOM's own
+  `value` was left untouched — so the field visibly still showed `"500a"`
+  even though its description now said "required," a mismatch between
+  what's displayed and what the app considers true. The fix is one extra
+  line in that branch (`event.target.value = ''`), so the field's display
+  and its validation state agree once it's actually been blurred.
 - **`ErrorSummary` is additive, not a replacement for the existing
   focus-first-invalid-field behavior.** The common WCAG/GOV.UK "error
   summary" pattern moves focus to the summary itself on a failed submit, so
@@ -740,6 +801,14 @@ currency: 'USD' }).format(...)` — same uncontrolled-input, direct-
   `ERROR_MESSAGES` builder already embeds the friendly field name (see
   `field-types.ts`/`error-messages.ts`), so an entry's message text is
   already self-describing without a redundant prefix.
+- **The heading's own text ("There are N problems with your
+  submission") lives in `src/schemas/shared/error-summary-messages.ts`
+  (`errorSummaryHeading(count)`), not inline in `error-summary.tsx`** —
+  consistent with every other piece of this app's user-facing copy
+  (`ERROR_MESSAGES`, `FIELD_LABELS`) being kept in `schemas/shared/` rather
+  than scattered across the components that render it, for the same
+  reason: a copy change or a future localization pass has one place to
+  look, not a grep across every component.
 - **`focusField(keypath)` (`src/utils/focus-field.ts`) is a new, parallel
   utility to `focusFirstInvalidField`, not a generalization of it** —
   `focusFirstInvalidField` finds whichever field is first, in DOM order,
@@ -930,8 +999,12 @@ hidden"` after the gating field actually changes in each direction.
   still surfaces `NEGATIVE_INCOME` while remaining formatted (e.g.
   `-$1,000.00`); typed `$`/`,` characters are stripped before parsing;
   focusing a formatted value shows the raw unformatted number, which
-  reformats again on blur; and unparseable pasted text is treated as blank,
-  not `NaN`. `fafsa-application.test.tsx`'s existing income-field
+  reformats again on blur; a typed letter is still displayed while the
+  field is focused; blurring with a letter still in the field clears it
+  and shows REQUIRED (the regression test for the bug described in
+  `State management`); and other unparseable input without letters
+  (multiple decimal points) is cleared and shows REQUIRED the same way on
+  blur. `fafsa-application.test.tsx`'s existing income-field
   assertions were updated for the role change (`spinbutton` → `textbox`)
   and to assert on the formatted string (`'$65,000.00'`) instead of a raw
   number, and its `noValidate` regression test was re-targeted at
@@ -959,6 +1032,18 @@ hidden"` after the gating field actually changes in each direction.
   `focus-first-invalid-field.test.ts`: focuses the element whose
   `data-field` matches a given keypath, and is a no-op when nothing
   matches.
+- **`errorSummaryHeading` is tested directly** (`error-summary-messages.test.ts`),
+  the same way `fieldLabel`/`ERROR_MESSAGES` are: singular wording for
+  exactly one problem, plural wording for more than one.
+- **`personName` is tested the same way as `ssn`** (`primitives.test.ts`):
+  allows blank (required-ness is a separate concern), trims a provided
+  value, accepts a name with an accented letter/hyphen/apostrophe
+  (`"José"`, `"Mary-Jane"`, `"O'Brien"`), and rejects a name containing a
+  digit or another symbol with `INVALID_NAME_FORMAT` — the regression
+  coverage for the bug described in `Validation strategy`.
+  `student-info.schema.test.ts`/`spouse.schema.test.ts` each add one
+  section-level test confirming the same rejection surfaces through the
+  full section schema, not just the unwrapped primitive.
 - Further test-strategy decisions (whether automated accessibility checks
   like `axe-core` are integrated) are TBD.
 
@@ -973,4 +1058,6 @@ hidden"` after the gating field actually changes in each direction.
 15min - Moved focus management from useSubmitFafsaApplication into fafsa-application.tsx
 15min - Kept hidden sections visible when they still hold data the user would be submitting
 15min - Bug fix: native min-attribute constraint validation hijacking submit/focus (noValidate)
-30min - Currency formatting for Student/Parent Income (CurrencyInput, focus/blur value swap) and error summary
+30min - Currency formatting for Student/Parent Income (CurrencyInput, focus/blur value swap) and error summary, bug fixes
+5min - Bug fix: currency letter handling reworked to clear on blur, not on change
+5min - Bug fix: no visible focus ring on a radio group reached via the error summary (:focus-visible heuristic)

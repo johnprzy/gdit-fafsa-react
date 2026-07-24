@@ -1,6 +1,7 @@
 import styles from './error-summary.module.scss';
 import { useFafsaAppContext } from '../hooks/use-fafsa-app-context';
 import { focusField } from '../utils/focus-field';
+import { errorSummaryHeading } from '../schemas/shared/error-summary-messages';
 import type { FafsaPath } from '../types/fafsa-path';
 
 interface ErrorSummaryEntry {
@@ -40,11 +41,7 @@ export const ErrorSummary: React.FunctionComponent = () => {
 
   return (
     <div role="alert" className={styles.summary}>
-      <h2 className={styles.heading}>
-        {entries.length === 1
-          ? 'There is 1 problem with your submission'
-          : `There are ${entries.length} problems with your submission`}
-      </h2>
+      <h2 className={styles.heading}>{errorSummaryHeading(entries.length)}</h2>
       <ul className={styles.list}>
         {entries.map((entry) => (
           <li key={entry.keypath}>

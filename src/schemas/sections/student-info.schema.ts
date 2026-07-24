@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { FafsaErrorCode } from '../shared/error-codes';
 import { FieldType } from '../shared/field-types';
 import { ERROR_MESSAGES } from '../shared/error-messages';
-import { required, trimmedString, ssn, isBlank } from '../shared/primitives';
+import { required, personName, ssn, isBlank } from '../shared/primitives';
 
 const MIN_STUDENT_AGE_YEARS = 14;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,8 +48,8 @@ const dateOfBirth = z
   .transform((value) => value?.trim());
 
 export const studentInfoSchema = z.object({
-  firstName: required(trimmedString(), FieldType.FIRST_NAME),
-  lastName: required(trimmedString(), FieldType.LAST_NAME),
+  firstName: required(personName(FieldType.FIRST_NAME), FieldType.FIRST_NAME),
+  lastName: required(personName(FieldType.LAST_NAME), FieldType.LAST_NAME),
   ssn: required(ssn(FieldType.SSN), FieldType.SSN),
   dateOfBirth: required(dateOfBirth, FieldType.DATE_OF_BIRTH),
 });

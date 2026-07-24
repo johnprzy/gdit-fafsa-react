@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FieldType } from '../shared/field-types';
-import { trimmedString, ssn } from '../shared/primitives';
+import { personName, ssn } from '../shared/primitives';
 
 /**
  * None of these are wrapped in `required()` — format is still checked
@@ -10,8 +10,8 @@ import { trimmedString, ssn } from '../shared/primitives';
  * the top-level cross-section refinement in fafsa-application.schema.ts.
  */
 export const spouseSchema = z.object({
-  firstName: trimmedString(),
-  lastName: trimmedString(),
+  firstName: personName(FieldType.SPOUSE_FIRST_NAME),
+  lastName: personName(FieldType.SPOUSE_LAST_NAME),
   ssn: ssn(FieldType.SPOUSE_SSN),
 });
 

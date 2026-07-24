@@ -16,6 +16,11 @@ describe('ERROR_MESSAGES', () => {
     expect(
       ERROR_MESSAGES[FafsaErrorCode.SPOUSE_INFO_REQUIRED](FieldType.SPOUSE_SSN),
     ).toBe('Spouse SSN is required when marital status is "Married".');
+    expect(
+      ERROR_MESSAGES[FafsaErrorCode.INVALID_NAME_FORMAT](FieldType.FIRST_NAME),
+    ).toBe(
+      'First name may only contain letters, spaces, hyphens, and apostrophes.',
+    );
   });
 
   it('builds a fixed message for a FixedMessage code, ignoring field identity', () => {

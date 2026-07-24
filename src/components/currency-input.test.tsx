@@ -82,13 +82,38 @@ describe('CurrencyInput', () => {
     expect(input).toHaveValue('$5,000.00');
   });
 
-  it('treats unparseable pasted text the same as blank, not as NaN', () => {
+  it('displays a typed letter while the field is still focused', () => {
     renderCurrencyInput();
     const input = screen.getByRole('textbox', { name: 'Student income' });
 
-    fireEvent.change(input, { target: { value: 'not a number' } });
+    fireEvent.change(input, { target: { value: '500a' } });
+
+    expect(input).toHaveValue('500a');
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('clears the field and shows the REQUIRED error on blur when a letter was entered', () => {
+    renderCurrencyInput();
+    const input = screen.getByRole('textbox', { name: 'Student income' });
+
+    fireEvent.change(input, { target: { value: '500a' } });
     fireEvent.blur(input);
 
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('Student income is required.');
+  });
+
+  it('clears the field and shows the REQUIRED error on blur for other unparseable input', () => {
+    renderCurrencyInput();
+    const input = screen.getByRole('textbox', { name: 'Student income' });
+
+    // Multiple decimal points: no letters, but still not a parseable
+    // number by the time it reaches blur.
+    fireEvent.change(input, { target: { value: '12.34.56' } });
+    fireEvent.blur(input);
+
+    expect(input).toHaveValue('');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Student income is required.');
   });

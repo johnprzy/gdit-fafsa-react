@@ -2,7 +2,7 @@ import { FafsaErrorCode } from './error-codes';
 import { FieldType } from './field-types';
 import {
   required,
-  trimmedString,
+  personName,
   ssn,
   nonNegativeNumber,
   positiveInteger,
@@ -10,7 +10,10 @@ import {
 import { codesOf } from '../../test/zod-issue-helpers';
 
 describe('required', () => {
-  const schema = required(trimmedString(), FieldType.FIRST_NAME);
+  const schema = required(
+    personName(FieldType.FIRST_NAME),
+    FieldType.FIRST_NAME,
+  );
 
   it('passes through a non-blank value from the wrapped schema unchanged', () => {
     const result = schema.safeParse('  Jane  ');
@@ -43,8 +46,8 @@ describe('required', () => {
   });
 });
 
-describe('trimmedString (unwrapped — not required at this level)', () => {
-  const schema = trimmedString();
+describe('personName (unwrapped — not required at this level)', () => {
+  const schema = personName(FieldType.FIRST_NAME);
 
   it('allows undefined', () => {
     expect(schema.safeParse(undefined).success).toBe(true);
@@ -53,6 +56,32 @@ describe('trimmedString (unwrapped — not required at this level)', () => {
   it('trims a provided value', () => {
     const result = schema.safeParse('  Doe  ');
     expect(result.success && result.data).toBe('Doe');
+  });
+
+  it('accepts a name with an accented letter, a hyphen, and an apostrophe', () => {
+    expect(schema.safeParse('José').success).toBe(true);
+    expect(schema.safeParse('Mary-Jane').success).toBe(true);
+    expect(schema.safeParse("O'Brien").success).toBe(true);
+  });
+
+  it('rejects a name containing a digit with INVALID_NAME_FORMAT', () => {
+    const result = schema.safeParse('Jane2');
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(codesOf(result.error.issues)).toEqual([
+        FafsaErrorCode.INVALID_NAME_FORMAT,
+      ]);
+    }
+  });
+
+  it('rejects a name containing a symbol with INVALID_NAME_FORMAT', () => {
+    const result = schema.safeParse('Jane@');
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(codesOf(result.error.issues)).toEqual([
+        FafsaErrorCode.INVALID_NAME_FORMAT,
+      ]);
+    }
   });
 });
 

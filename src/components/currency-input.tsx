@@ -23,7 +23,12 @@ function formatCurrency(value: number): string {
  * shown. The value swaps between a formatted, read-friendly string while
  * blurred ("$1,234.56") and the plain raw number while focused ("1234.56")
  * — reformatting mid-edit would fight the user's cursor position and
- * force them to type around commas/the dollar sign.
+ * force them to type around commas/the dollar sign. Losing the native
+ * number input's own built-in rejection of non-numeric characters means
+ * an invalid character (e.g. a letter) is allowed to display while the
+ * user is still typing — only on blur is it parsed, and if that fails,
+ * the field is cleared and the field's own REQUIRED error is shown, the
+ * same as any other blank required field.
  */
 export const CurrencyInput: React.FunctionComponent<CurrencyInputProps> = ({
   keypath,
@@ -51,11 +56,15 @@ export const CurrencyInput: React.FunctionComponent<CurrencyInputProps> = ({
     }
     const parsed = Number(raw);
     if (Number.isNaN(parsed)) {
-      // Not reachable through normal typing with inputMode="decimal", but
-      // a paste can put arbitrary text in a type="text" field — treat
-      // unparseable input the same as blank rather than committing NaN
-      // into an otherwise-number field.
+      // A letter (or any other unparseable input, e.g. multiple decimal
+      // points) is allowed to sit in the field while the user is typing —
+      // only on blur is it rejected, at which point the field itself is
+      // cleared (not just the underlying committed value) so what's
+      // displayed matches the now-showing REQUIRED error, rather than
+      // leaving unparseable text visibly sitting in a field that just
+      // said it's blank.
       commit(null);
+      event.target.value = '';
       return;
     }
     commit(parsed);
