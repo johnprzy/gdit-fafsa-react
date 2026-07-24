@@ -64,6 +64,23 @@ describe('useField', () => {
     expect(result.current.displayedErrors).toEqual([]);
   });
 
+  it('commit(null) is what a control with no natural blank value (e.g. a radio group) uses to surface REQUIRED', () => {
+    const { result } = renderHook(() => useField('dependencyStatus'), {
+      wrapper,
+    });
+
+    expect(result.current.touched).toBe(false);
+    expect(result.current.displayedErrors).toEqual([]);
+
+    act(() => {
+      result.current.commit(null);
+    });
+
+    expect(result.current.touched).toBe(true);
+    expect(result.current.value).toBeUndefined();
+    expect(result.current.displayedErrors.length).toBeGreaterThan(0);
+  });
+
   it('throws when used outside a FafsaAppProvider', () => {
     expect(() => renderHook(() => useField('studentInfo.firstName'))).toThrow(
       'useField must be used within a FafsaAppProvider',

@@ -1,0 +1,80 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FafsaAppProvider } from './fafsa-app-provider';
+import { RadioGroup } from './radio-group';
+
+function renderMaritalStatusGroup() {
+  return render(
+    <FafsaAppProvider>
+      <RadioGroup
+        keypath="maritalStatus"
+        legend="Marital status"
+        options={[
+          { value: 'single', label: 'Single' },
+          { value: 'married', label: 'Married' },
+        ]}
+      />
+    </FafsaAppProvider>,
+  );
+}
+
+describe('RadioGroup', () => {
+  it('renders a group with both options unchecked and no visible error', () => {
+    renderMaritalStatusGroup();
+
+    expect(
+      screen.getByRole('group', { name: 'Marital status' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Single' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Married' })).not.toBeChecked();
+    expect(
+      screen.getByText((_, element) => element?.id === 'maritalStatus-error'),
+    ).toHaveTextContent('');
+  });
+
+  it('selecting an option checks it and commits immediately, with no error shown', async () => {
+    const user = userEvent.setup();
+    renderMaritalStatusGroup();
+
+    await user.click(screen.getByRole('radio', { name: 'Married' }));
+
+    expect(screen.getByRole('radio', { name: 'Married' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Single' })).not.toBeChecked();
+    expect(document.getElementById('maritalStatus-error')).toHaveTextContent(
+      '',
+    );
+  });
+
+  it('selecting the other option switches the selection (mutually exclusive)', async () => {
+    const user = userEvent.setup();
+    renderMaritalStatusGroup();
+
+    await user.click(screen.getByRole('radio', { name: 'Married' }));
+    await user.click(screen.getByRole('radio', { name: 'Single' }));
+
+    expect(screen.getByRole('radio', { name: 'Single' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Married' })).not.toBeChecked();
+  });
+
+  it('leaving the group without selecting anything surfaces the REQUIRED error on blur', async () => {
+    const user = userEvent.setup();
+    renderMaritalStatusGroup();
+
+    // Tab into the group and back out without pressing Space/Enter on
+    // either radio, so nothing gets selected — only focus moves through.
+    await user.tab();
+    await user.tab();
+    await user.tab();
+
+    expect(document.getElementById('maritalStatus-error')).toHaveTextContent(
+      'Marital status is required.',
+    );
+  });
+
+  it('each option is individually associated with its own label, not sharing one', () => {
+    renderMaritalStatusGroup();
+
+    expect(screen.getAllByLabelText('Single')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Married')).toHaveLength(1);
+  });
+});

@@ -1,14 +1,24 @@
-import { useContext } from 'react';
-import { FafsaAppContext } from '../components/fafsa-app-context';
 import type { FafsaApplicationDraft } from '../schemas/fafsa-application.schema';
 import type { FieldError } from '../schemas/validate';
 import type { FafsaPath, PathValue } from '../types/fafsa-path';
+import { useFafsaAppContext } from './use-fafsa-app-context';
 
 export interface UseFieldResult<P extends FafsaPath> {
   value: PathValue<FafsaApplicationDraft, P> | undefined;
   touched: boolean;
   errors: FieldError[];
   displayedErrors: FieldError[];
+  /**
+   * There's deliberately no standalone `touch()` alongside this — marking
+   * a field touched without also committing a value the schema recognizes
+   * as "blank" (`''`/`null`, never plain `undefined`) can never actually
+   * surface a REQUIRED error: `.partial()`'s `.optional()` wrapper treats
+   * `undefined` as "not yet touched" and skips validating it entirely,
+   * regardless of the `touched` set. A control with no natural "blank"
+   * value of its own (e.g. a radio group with nothing selected) still has
+   * to `commit(null)` on blur to make that state visible to the schema —
+   * see `radio-group.tsx`.
+   */
   commit: (
     value: PathValue<FafsaApplicationDraft, P> | null | undefined,
   ) => void;
@@ -23,10 +33,7 @@ export interface UseFieldResult<P extends FafsaPath> {
  * have to fit.
  */
 export function useField<P extends FafsaPath>(keypath: P): UseFieldResult<P> {
-  const ctx = useContext(FafsaAppContext);
-  if (!ctx) {
-    throw new Error('useField must be used within a FafsaAppProvider');
-  }
+  const ctx = useFafsaAppContext('useField');
 
   const isTouched = ctx.touched.has(keypath);
   const fieldErrors = ctx.errors[keypath] ?? [];

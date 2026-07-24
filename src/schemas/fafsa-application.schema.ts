@@ -5,6 +5,12 @@ import { ERROR_MESSAGES } from './shared/error-messages';
 import { usStateSchema } from './shared/us-states';
 import { required } from './shared/primitives';
 import {
+  DEPENDENCY_STATUS_VALUES,
+  MARITAL_STATUS_VALUES,
+  type DependencyStatusValue,
+  type MaritalStatusValue,
+} from './shared/status-options';
+import {
   studentInfoSchema,
   studentInfoDraftSchema,
 } from './sections/student-info.schema';
@@ -15,16 +21,13 @@ import {
 } from './sections/household.schema';
 import { incomeSchema, incomeDraftSchema } from './sections/income.schema';
 
-const dependencyStatusValues = ['dependent', 'independent'] as const;
-const maritalStatusValues = ['single', 'married'] as const;
-
 const dependencyStatusSchema = required(
-  z.enum(dependencyStatusValues).nullish(),
+  z.enum(DEPENDENCY_STATUS_VALUES).nullish(),
   FieldType.DEPENDENCY_STATUS,
 );
 
 const maritalStatusSchema = required(
-  z.enum(maritalStatusValues).nullish(),
+  z.enum(MARITAL_STATUS_VALUES).nullish(),
   FieldType.MARITAL_STATUS,
 );
 
@@ -49,8 +52,8 @@ const fafsaApplicationDraftBaseSchema = z.object({
 });
 
 type CrossSectionInput = {
-  dependencyStatus?: (typeof dependencyStatusValues)[number];
-  maritalStatus?: (typeof maritalStatusValues)[number];
+  dependencyStatus?: DependencyStatusValue;
+  maritalStatus?: MaritalStatusValue;
   spouse?: { firstName?: string; lastName?: string; ssn?: string };
   income?: { parentIncome?: number };
 };

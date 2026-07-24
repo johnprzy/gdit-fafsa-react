@@ -1,0 +1,26 @@
+// Standard "visually hidden but still in the accessibility tree" pattern —
+// deliberately not `display: none`/`visibility: hidden`, both of which
+// would also remove the element from the accessibility tree and defeat
+// the point of a persistent live region. There's no native HTML/CSS
+// mechanism for this exact "hidden from sight, present for AT" case, so
+// every property below is pulling its own weight against a specific
+// cross-browser/screen-reader failure mode (same rule set behind
+// Bootstrap's `.visually-hidden`, Tailwind's `.sr-only`, etc.):
+// - 1px, not 0px, width/height — some browsers/AT drop zero-dimension
+//   elements from the accessibility tree entirely, treating them as
+//   unrendered.
+// - `margin: -1px` cancels that 1px so it doesn't leave a visible seam.
+// - `clip-path: inset(50%)` clips it down to nothing beyond the 1px box
+//   (the modern replacement for the deprecated `clip: rect()` property).
+// - `white-space: nowrap` stops the text wrapping into a taller block.
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

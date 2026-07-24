@@ -12,6 +12,7 @@ export const US_STATE_CODES = [
   'CA',
   'CO',
   'CT',
+  'DC',
   'DE',
   'FL',
   'GA',
@@ -55,12 +56,72 @@ export const US_STATE_CODES = [
   'WV',
   'WI',
   'WY',
-  'DC',
 ] as const;
 
 export type UsStateCode = (typeof US_STATE_CODES)[number];
 
 const US_STATE_CODE_SET: ReadonlySet<string> = new Set(US_STATE_CODES);
+
+/**
+ * Full names for the state-of-residence dropdown's option labels — the
+ * schema/validation logic above only ever needs the 2-letter code, but a
+ * real form shouldn't ask a user to recognize their state from a bare
+ * postal abbreviation. `Record<UsStateCode, string>` keeps this exhaustive
+ * at compile time, same as `FIELD_LABELS` in `field-types.ts`.
+ */
+export const US_STATE_NAMES: Record<UsStateCode, string> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DC: 'District of Columbia',
+  DE: 'Delaware',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+};
 
 const usStateFormat = z
   .string()

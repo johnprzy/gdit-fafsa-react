@@ -133,6 +133,22 @@ incrementally as the project progresses.
   error. Renaming how a field reads to the user (or fixing a typo) is now a
   one-line change in `field-types.ts` instead of a grep across every schema
   file that happens to mention it.
+- **The same pattern applies to radio option values.**
+  `src/schemas/shared/status-options.ts` colocates
+  `DEPENDENCY_STATUS_VALUES`/`MARITAL_STATUS_VALUES` (the tuples
+  `fafsa-application.schema.ts`'s `z.enum()`s are built from) with
+  `DEPENDENCY_STATUS_LABELS`/`MARITAL_STATUS_LABELS` (`Record<Value,
+string>`, exhaustive at compile time, same as `FIELD_LABELS` above) —
+  mirroring how `US_STATE_CODES`/`US_STATE_NAMES` are already colocated in
+  `us-states.ts`. `fafsa-application.tsx` builds each `RadioGroup`'s
+  `options` prop by mapping the value tuple through the label lookup
+  (`DEPENDENCY_STATUS_VALUES.map(value => ({ value, label:
+DEPENDENCY_STATUS_LABELS[value] }))`), the same way it already built the
+  state dropdown's options — rather than a second, hand-written `{ value,
+label }` pair sitting next to each `<RadioGroup>` call site that could
+  drift out of sync with the schema's own `z.enum()` values (e.g. a typo'd
+  `'marreid'` in the options array would silently never match anything the
+  schema accepts).
 - **Error messages are a typed lookup keyed by `FafsaErrorCode`, not inline
   template literals next to each `ctx.addIssue()` call.**
   `src/schemas/shared/error-messages.ts` defines `ERROR_MESSAGES`, whose
@@ -246,6 +262,18 @@ the rest of this document.
   rendered top-to-bottom), and text/number/date inputs already have their
   browser-native keyboard behavior (arrow-key stepping, date-segment
   editing) for free.
+- **Known testing caveat: macOS Safari, by default, only Tab-stops on
+  text fields and links** — it skips buttons, checkboxes, and radio
+  buttons entirely unless the user has either System Settings → Keyboard →
+  Keyboard Navigation, or Safari → Settings → Advanced → "Press Tab to
+  highlight each item on a webpage," turned on. This is a platform/browser
+  default, not a bug in this app — confirmed by testing: `RadioGroup`
+  renders plain native `<input type="radio">` elements with no `tabIndex`
+  overrides, and enabling either setting above makes them reachable by Tab
+  immediately. Chrome and Firefox don't have this restriction, which is
+  what makes it easy to miss if Safari isn't specifically tested with
+  default settings. Worth keeping in mind (and mentioning up front) for
+  anyone testing this app's keyboard navigation in Safari.
 - **A field's total height stays constant whether or not its error is
   shown, so an error appearing on one field never shifts every field below
   it.** Each field is now wrapped in a `position: relative` container
@@ -265,20 +293,65 @@ the rest of this document.
   next field's label rather than reserving more space for itself — not yet
   hit with the current message set (every entry in `ERROR_MESSAGES` is one
   short sentence), but worth revisiting if a longer message is ever added.
+- **`RadioGroup` groups its options in a `<fieldset>`/`<legend>`**, the
+  native HTML pattern for "these controls are one question" — the legend
+  is the group's accessible name for free, no extra ARIA needed. Each
+  radio's own `aria-describedby` points at the shared error span (same as
+  every other field type), but **not `aria-invalid`**: ESLint's
+  `jsx-a11y/role-supports-aria-props` correctly flags `aria-invalid` as
+  unsupported on `role="radio"` (it's only defined for input-like roles —
+  textbox, combobox, spinbutton, etc.), so the group's validity is
+  communicated by the description text alone, without a misapplied ARIA
+  property.
+- **`SelectInput`'s placeholder option is `disabled`, not `hidden`.**
+  `hidden` would also remove it from the accessibility tree, which is
+  inconsistently honored across screen readers for "the currently-shown
+  but unselectable placeholder" case; `disabled` is universally supported,
+  at the minor cost of the placeholder staying visible-but-unselectable in
+  the list even after a real state is chosen.
+- **`ShowWhen` announces its own visibility changes via a persistent
+  `role="status"` live region** (`aria-live="polite"` set explicitly too,
+  for broader AT compatibility beyond what's implicit in the role) —
+  addresses WCAG 2.1 AA 4.1.3 (Status Messages). The subtlety: the live
+  region has to already exist in the DOM _before_ the change happens for
+  most screen readers to pick it up — one that's created and populated in
+  the same paint is unreliable. Since `ShowWhen` itself mounts/unmounts
+  `children` (deliberately — a hidden field should be fully out of the tab
+  order, not just visually hidden), the announcement can't live inside the
+  conditionally-rendered part. So `ShowWhen` renders a small,
+  visually-hidden status region _unconditionally_ (it never unmounts) and
+  only its text changes, to `"{label} shown"` / `"{label} hidden"`,
+  whenever the `when(app)` predicate flips — `label` is a new required
+  prop precisely to make that message meaningful ("Spouse information
+  shown", not just "shown"). "Polite" (not "assertive") is deliberate: a
+  section appearing isn't urgent enough to interrupt whatever the screen
+  reader is already announcing.
+  - Implementation note: the natural-looking way to compute "did this
+    change since last render" — a `useRef` holding the previous value,
+    compared and mutated during render — is a real anti-pattern, not just
+    a style nitpick, and this project's `eslint-plugin-react-hooks`
+    (`react-hooks/refs`) rejects it: reading/writing `ref.current` during
+    render isn't guaranteed to be reflected in that same render's output.
+    The actual React-endorsed pattern for this ("adjusting state when a
+    prop changes") uses `useState` instead — comparing against a state
+    value mirroring the previous render's result and calling `setState`
+    conditionally, directly in the render body. React bails out and
+    re-renders immediately with the update before anything commits to the
+    DOM, so it costs one extra render pass, not an extra paint.
 - **Not yet addressed, tracked for the next pass**: an error summary
   (WCAG 2.1 AA success criterion 3.3.1, "Error Identification," benefits
   from a single landmark listing every error with links to each field);
-  focus management on failed submit; radio-group and select components
-  (which need `role="radiogroup"`/fieldset-legend and native `<select>`
-  patterns respectively — not yet built, see `Validation strategy`); actual
-  screen reader (VoiceOver/NVDA) and automated (axe-core/Lighthouse)
-  testing, which only makes sense once the form is submittable end-to-end.
+  focus management on failed submit; actual screen reader (VoiceOver/NVDA)
+  and automated (axe-core/Lighthouse) testing, which only makes sense once
+  the form is submittable end-to-end.
 
 ## State management
 
 Plain React context + `useReducer`, no form library. This section covers
-the `FafsaAppProvider`/`useField` layer built for text/number/date inputs;
-radio groups, the state dropdown, and submit handling are a follow-up.
+the `FafsaAppProvider`/`useField` layer and every field type built on it so
+far — text/number/date inputs, radio groups, the state dropdown, and the
+`ShowWhen` conditional-visibility wrapper; submit handling and an error
+summary are still a follow-up.
 
 - **Fields are addressed by a compile-time-checked dotted keypath**, not a
   bare `string`. `src/types/path.ts` defines a generic `Path<T>`/
@@ -350,6 +423,72 @@ radio groups, the state dropdown, and submit handling are a follow-up.
   `.transform()`-normalized value (e.g. a lowercase state code wouldn't
   visually re-case to uppercase) — cosmetic only, not a validity issue.
 
+- **`RadioGroup`/`SelectInput` are generic over the option value type `V`,
+  not over the keypath.** `TextInput`/`NumberInput`/`DateInput` each have a
+  fixed prop shape because their `keypath` is narrowed to a precomputed
+  union (`TextPath`, etc.) — but a radio group's or dropdown's valid
+  `options` depend entirely on which field it's bound to (`'single' |
+'married'` for `maritalStatus`, all 51 state codes for
+  `stateOfResidence`), so there's no single fixed union to narrow
+  `keypath` to ahead of time. `src/types/fafsa-path.ts` exports
+  `FafsaPathOfType<V>` (every path whose value is assignable to `V`) for
+  exactly this: `RadioGroupProps<V extends string>` types `keypath` as
+  `FafsaPathOfType<V>` and `options` as `RadioOption<V>[]`, so `V` gets
+  inferred from the `options` array at each call site and `keypath` is
+  checked against it — `<RadioGroup keypath="maritalStatus"
+options={[{value:'single',...},{value:'married',...}]}>` only compiles
+  because that's exactly the value type at `maritalStatus`. (An earlier
+  attempt made these generic over the keypath instead, deriving `options`
+  from `PathValue<Draft, P>` — that failed to even compile as an
+  _interface_ declaration, since TypeScript checks a generic interface's
+  field types against their constraints immediately, before any concrete
+  `P` exists, and `PathValue<Draft, P>` isn't provably a `string` for an
+  arbitrary `P`. Generic-over-`V` sidesteps this because `V extends
+string` is checkable right away.) One consequence worth naming: because
+  `FafsaPathOfType<V>` requires a path's _entire_ value domain to be
+  covered by `V`, an options list has to include every valid value for
+  that field, not a subset — offering only 2 of the 51 states, for
+  instance, is a compile error. For an enum-like or dropdown field that's
+  a feature (it's the same exhaustiveness guarantee `FIELD_LABELS`/
+  `ERROR_MESSAGES` already lean on elsewhere), not a limitation being
+  worked around.
+- **A radio group's "leave without choosing" case needs `commit(null)` on
+  blur, not a bare "mark it touched."** This was a real bug caught during
+  development, not a hypothetical: an earlier version added a standalone
+  `touch()` to `useField` for exactly this case, and it compiled and
+  looked reasonable, but a unit test proved it never actually surfaced the
+  REQUIRED error. The reason: `errors` only gets recomputed when
+  `SET_VALUE` runs (see the revalidation bullet above) — a bare "mark
+  touched" that doesn't also change the stored value leaves the schema
+  looking at the same `undefined` it would see for a field that was never
+  touched at all, since `.optional()` can't distinguish "touched but
+  blank" from "never touched" without an actual value to look at.
+  `RadioGroup`'s blur handler now calls `commit(null)`, but only if
+  nothing has been selected yet (`value === undefined`) — `null` is what
+  makes the blank state visible to the schema (same trick `NumberInput`
+  already used for the same underlying reason), and once a real selection
+  exists, `onChange` has already committed it, so there's nothing left for
+  blur to do. `useField` intentionally has no standalone `touch()`
+  anymore, precisely so a future field type doesn't reach for the same
+  broken shortcut.
+- **`ShowWhen`** (`src/components/show-when.tsx`) implements the
+  conditional-fields idea directly: `<ShowWhen when={(app) =>
+app.maritalStatus === 'married'}>...</ShowWhen>` reads the live `app`
+  straight from context (via the same `useFafsaAppContext` guard `useField`
+  uses) and renders its children only while the predicate holds, so wiring
+  the spouse fieldset and the parent-income field to their gating status
+  is a one-line wrap at each call site in `fafsa-application.tsx` rather
+  than each field needing its own visibility logic. **Hiding a section
+  does not clear its stored values** — a hidden field's data just stops
+  being rendered; it's still sitting in context state, untouched. This is
+  safe, not an oversight: the cross-section rules that gate those fields'
+  required-ness already only look at spouse/parent-income data when their
+  gating condition holds (see `crossSectionRules` in
+  `fafsa-application.schema.ts`), so a stale `spouse.firstName` left over
+  from a moment when `maritalStatus` was `'married'` produces no error
+  once it's back to `'single'` — and if the user flips back to married,
+  whatever they'd typed is still there instead of being wiped.
+
 See `Validation strategy` above for the closely related note on why a
 blurred-but-blank field must commit `''`/`null` rather than `undefined`.
 
@@ -400,6 +539,23 @@ blurred-but-blank field must commit `''`/`null` rather than `undefined`.
   typed-in value survives an unrelated field's blur — the concrete
   regression test for the uncontrolled-input choice now that every blur
   re-renders every mounted field (see `State management`).
+- **`RadioGroup`/`SelectInput`/`ShowWhen` are tested the same
+  accessibility-tree-first way**, plus what's specific to each: `RadioGroup`
+  — options rendered as `role="radio"` with a `role="group"` accessible
+  name from the legend, mutual exclusivity across a click on each option,
+  and (the regression test for the bug described in `State management`)
+  that tabbing through the group without selecting anything still
+  surfaces the REQUIRED error on blur. `SelectInput` — the placeholder
+  renders as a disabled option, blurring on the placeholder surfaces
+  REQUIRED, selecting a real option and blurring clears it.
+  `ShowWhen` — children absent when the predicate is false, present when
+  true, and (via a small harness component sharing one real
+  `FafsaAppProvider`, not two disconnected ones) that committing a value
+  through the actual `useField`/`commit` path makes a hidden section
+  appear without remounting the whole tree; plus the `role="status"` live
+  region's own behavior — present with `aria-live="polite"` and no text
+  before any toggle, and its text reads `"{label} shown"`/`"{label}
+hidden"` after the gating field actually changes in each direction.
 - Further test-strategy decisions (whether automated accessibility checks
   like `axe-core` are integrated) are TBD until the form is submittable
   end-to-end.
@@ -408,3 +564,5 @@ blurred-but-blank field must commit `''`/`null` rather than `undefined`.
 
 1hr 30min - Schema definition and validation logic
 1hr 15min - Typed keypaths, form context/reducer/hook, text/number/date inputs
+1hr 10min - Radio group, select dropdown, and conditional-field visibility
+20min - Safari keyboard-nav caveat write-up; ShowWhen live-region announcement
