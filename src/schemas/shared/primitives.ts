@@ -9,29 +9,17 @@ const SSN_PATTERN = /^\d{3}-\d{2}-\d{4}$/;
 const NAME_PATTERN = /^[\p{L}][\p{L}' -]*$/u;
 
 /**
- * Every field schema below is written once, tolerant of a blank value
- * (null, undefined, or an empty/whitespace-only string) — it validates
- * format whenever a value IS present but never complains about a missing
- * one. Whether a field is actually required is a separate, orthogonal
- * concern layered on top via `required()` below, so a field whose
- * required-ness is conditional (spouse info, parent income) can reuse the
- * exact same format-checking schema as one that's always required (student
- * SSN), instead of two near-duplicate implementations that would need to
- * be kept in sync by hand every time a rule changes.
- *
- * `null` is treated the same as `undefined` throughout — real-world/JSON
- * form data (including the assignment's own sample "invalid application"
- * payload, which uses `parentIncome: null`) represents "not provided" as
- * either one.
- *
- * Every failure path goes through ctx.addIssue with a `params.code` from
- * FafsaErrorCode rather than relying on Zod's built-in issue codes, so
- * every issue in the app is machine readable the same way regardless of
- * which check produced it.
- *
- * Functions below take a `FieldType` rather than a raw label string, and
- * build their message via the shared `ERROR_MESSAGES` lookup (organized by
- * `FafsaErrorCode`) — see error-messages.ts.
+ * Every field schema below validates format only when a value is present
+ * (blank — null, undefined, or whitespace-only — is never itself an
+ * error); required-ness is a separate, orthogonal concern layered on via
+ * `required()` below, so conditionally-required fields (spouse info,
+ * parent income) can reuse the same schema as always-required ones (SSN)
+ * instead of duplicating format checks. `null` and `undefined` are treated
+ * identically, matching how the assignment's own sample payload represents
+ * "not provided" (`parentIncome: null`). Every failure goes through
+ * `ctx.addIssue` with a `params.code` from `FafsaErrorCode` rather than
+ * Zod's built-in issue codes, so every issue is machine-readable the same
+ * way regardless of which check produced it.
  */
 
 export function isBlank(value: unknown): boolean {

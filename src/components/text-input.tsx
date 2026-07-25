@@ -12,10 +12,8 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
   const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
-    // Always commit the trimmed value, including '' — an empty string
-    // still safely delegates into the field's own required-check (unlike
-    // `undefined`, which the draft schema's `.partial()` short-circuits
-    // on, treating it as "never touched" rather than "cleared").
+    // '' still delegates into the required-check, unlike `undefined`,
+    // which `.optional()` treats as "never touched."
     commit(event.target.value.trim());
   };
 
@@ -29,10 +27,9 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
         placeholder={placeholder}
         aria-invalid={isInvalid}
         aria-describedby={errorId}
-        // Plain data attribute, not an ARIA one — a query hook only.
-        // data-field: identifies *this* field regardless of validity, so
-        // ErrorSummary's per-entry links can jump straight to the field a
-        // given error belongs to (see focus-field.ts).
+        // Plain data attribute (not ARIA) — a query hook so ErrorSummary's
+        // entries can jump straight to the field an error belongs to (see
+        // focus-field.ts).
         data-field={keypath}
         onBlur={handleBlur}
         defaultValue={value}

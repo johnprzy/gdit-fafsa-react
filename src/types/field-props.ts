@@ -35,23 +35,13 @@ export interface RadioOption<V extends string> {
 }
 
 /**
- * Generic over `V`, the option value type — not over `P` the keypath, and
- * not tied to a fixed `RadioPath` union like `TextPath`/`NumberPath`.
- * `keypath` is typed as `FafsaPathOfType<V>`, the set of paths whose value
- * is assignable to whatever `V` gets inferred from `options`. So
- * `RadioGroup keypath="maritalStatus" options={[{value:'single',...},
- * {value:'married',...}]}` only compiles because `'single'|'married'` is
- * exactly the value type at `maritalStatus` — a mismatched or misspelled
- * option value is a compile error, not just a mismatched keypath. (An
- * earlier version tried the reverse: generic over `P`, with `options`
- * typed from `PathValue<Draft, P>`. That doesn't work as an *interface*
- * declaration — TypeScript checks a generic interface's own field types
- * against the constraint eagerly, before any real `P` is known, and
- * `PathValue<Draft, P>` isn't provably a `string` for an arbitrary
- * `P extends FafsaPath` (it could be a numeric path), so the interface
- * itself failed to compile. Generic-over-`V` sidesteps this: `V extends
- * string` is checkable immediately, and `FafsaPathOfType<V>` is only ever
- * evaluated once a concrete `V` exists.)
+ * Generic over `V` (the option value type), not over the keypath —
+ * `keypath: FafsaPathOfType<V>` means a mismatched/misspelled option value
+ * is a compile error, not just an unconstrained keypath. The reverse
+ * (generic over the keypath, with `options` typed from `PathValue<Draft,
+ * P>`) doesn't compile as an interface: TS checks a generic interface's
+ * field types against the constraint before any real `P` is known, and
+ * `PathValue<Draft, P>` isn't provably a `string` for arbitrary `P`.
  */
 export interface RadioGroupProps<V extends string> {
   keypath: FafsaPathOfType<V>;

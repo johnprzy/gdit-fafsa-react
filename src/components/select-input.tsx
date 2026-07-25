@@ -13,12 +13,9 @@ export function SelectInput<V extends string>({
   const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = (event: React.FocusEvent<HTMLSelectElement>) => {
-    // The native <select> can only ever emit '' (our own placeholder
-    // option, below) or one of the values rendered from `options` — each
-    // already typed as exactly `V` — so this cast is safe by
-    // construction even though HTMLSelectElement.value is always
-    // `string`. '' still safely triggers the field's own required-check
-    // (same reasoning as text-input.tsx's handleBlur).
+    // Can only emit '' (the placeholder below) or one of `options`'
+    // values, each already typed as V, so this cast is safe by
+    // construction despite HTMLSelectElement.value always being `string`.
     commit(event.target.value as Parameters<typeof commit>[0]);
   };
 
@@ -35,14 +32,7 @@ export function SelectInput<V extends string>({
         // See the comment on data-field in text-input.tsx.
         data-field={keypath}
       >
-        {/*
-          `disabled`, not `hidden` — `hidden` removes the option from the
-          accessibility tree outright, which is inconsistently honored
-          across screen readers for the "currently displayed but
-          unselectable placeholder" case. `disabled` is universally
-          supported at the cost of the placeholder staying visible (though
-          unselectable) in the list even after a real choice is made.
-        */}
+        {/* disabled, not hidden — hidden removes it from the accessibility tree, inconsistently honored across screen readers. */}
         <option value="" disabled>
           {placeholder ?? 'Select an option'}
         </option>

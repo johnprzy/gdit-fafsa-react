@@ -1,18 +1,9 @@
-// Standard "visually hidden but still in the accessibility tree" pattern —
-// deliberately not `display: none`/`visibility: hidden`, both of which
-// would also remove the element from the accessibility tree and defeat
-// the point of a persistent live region. There's no native HTML/CSS
-// mechanism for this exact "hidden from sight, present for AT" case, so
-// every property below is pulling its own weight against a specific
-// cross-browser/screen-reader failure mode (same rule set behind
-// Bootstrap's `.visually-hidden`, Tailwind's `.sr-only`, etc.):
-// - 1px, not 0px, width/height — some browsers/AT drop zero-dimension
-//   elements from the accessibility tree entirely, treating them as
-//   unrendered.
-// - `margin: -1px` cancels that 1px so it doesn't leave a visible seam.
-// - `clip-path: inset(50%)` clips it down to nothing beyond the 1px box
-//   (the modern replacement for the deprecated `clip: rect()` property).
-// - `white-space: nowrap` stops the text wrapping into a taller block.
+// Standard "visually hidden but still in the accessibility tree" pattern
+// (same as Bootstrap's .visually-hidden / Tailwind's .sr-only) — not
+// display:none/visibility:hidden, both of which also remove the element
+// from the accessibility tree and defeat the point of a live region. 1px
+// (not 0) avoids some AT dropping zero-dimension elements entirely;
+// margin: -1px cancels the visible seam; clip-path hides the rest.
 .visuallyHidden {
   position: absolute;
   width: 1px;

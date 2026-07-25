@@ -11,28 +11,20 @@ export function RadioGroup<V extends string>({
   const errorId = `${keypath}-error`;
 
   const handleBlur = () => {
-    // Only commit on blur if nothing has been picked yet. A radio has no
-    // natural "typed but blank" value the way text does — `commit(null)`
-    // is what makes an unanswered required group actually surface its
-    // REQUIRED error (see the note on `commit` in use-field.ts): `null`
-    // still delegates into the field's required-check, unlike leaving the
-    // value at plain `undefined`, which the draft schema's `.optional()`
-    // treats as "never touched" and skips validating entirely. Once a
-    // real selection exists, onChange has already committed it — no need
-    // to touch anything further on blur.
+    // A radio has no "typed but blank" value like text does, so an
+    // unanswered required group needs an explicit commit(null) to surface
+    // its REQUIRED error — undefined would leave the draft schema
+    // treating it as untouched. A real selection already commits via
+    // onChange, so this only fires for the still-blank case.
     if (value === undefined) {
       commit(null);
     }
   };
 
   return (
-    // A group of radios has no single element for aria-describedby to
-    // live on the way a text input does, so it's repeated on every
-    // option's own <input> — whichever one currently has focus, the
-    // description is still reachable. `aria-invalid` is deliberately not
-    // set here: it isn't a supported ARIA property for role="radio" (only
-    // for input-like roles such as textbox/combobox/spinbutton) — the
-    // group's validity is communicated by the description text alone.
+    // aria-describedby repeats on every option (no single element for a
+    // group to hang it on). No aria-invalid — unsupported on role="radio",
+    // so validity is communicated by the description text alone.
     <fieldset className={styles.field} onBlur={handleBlur}>
       <legend>{legend}</legend>
       {options.map((option, index) => {
@@ -45,22 +37,15 @@ export function RadioGroup<V extends string>({
               name={keypath}
               checked={value === option.value}
               onChange={() =>
-                // `option.value` is exactly `V`, and `RadioGroupProps` ties
-                // `V` to this keypath's own value type via
-                // `FafsaPathOfType<V>` — but TypeScript can't unify a
-                // generic `V` against `commit`'s parameter type (derived
-                // from a separately-inferred `P`) without a concrete
-                // instantiation, so this cast just states what the prop
-                // types already guarantee structurally.
+                // Prop types already guarantee option.value fits commit's
+                // parameter; TS just can't unify the two separately-
+                // inferred generics without this cast.
                 commit(option.value as Parameters<typeof commit>[0])
               }
               aria-describedby={errorId}
-              // Only on the first option, not every one — a jump-to-this-
-              // field request means landing somewhere in the group, and
-              // selecting any option resolves the group as a whole
-              // immediately via onChange, so the first option is the
-              // sensible, single place to land focus. See the comment on
-              // data-field in text-input.tsx.
+              // Only the first option — a single sensible place to land a
+              // jump-to-this-field request (see data-field in
+              // text-input.tsx), since any option resolves the whole group.
               data-field={index === 0 ? keypath : undefined}
             />
             <label htmlFor={optionId}>{option.label}</label>

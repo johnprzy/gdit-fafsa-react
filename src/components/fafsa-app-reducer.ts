@@ -12,16 +12,11 @@ export interface FafsaAppState {
   errors: Record<string, FieldError[]>;
   touched: ReadonlySet<FafsaPath>;
   /**
-   * Flips to `true` the first time `VALIDATE_FOR_SUBMIT` runs, and stays
-   * that way. Before it, `SET_VALUE` validates with the *draft* schema —
-   * a field the user hasn't reached yet is simply absent from `app`, and
-   * the draft schema's `.optional()` wrapper correctly treats that as "no
-   * error yet." After a submit has been attempted, though, every field is
-   * effectively "in scope" regardless of whether the user has personally
-   * visited it, so `SET_VALUE` switches to the *strict* schema instead —
-   * otherwise, editing any one field would silently drop every other
-   * still-blank field's error, since re-validating with the draft schema
-   * treats "still absent from `app`" as "not yet touched," not "invalid."
+   * Flips true on the first `VALIDATE_FOR_SUBMIT` and stays that way.
+   * After that, `SET_VALUE` switches from the draft schema to the strict
+   * one, so editing one field doesn't silently clear every other
+   * still-blank field's error (the draft schema treats "absent" as "not
+   * yet touched," not "invalid").
    */
   hasAttemptedSubmit: boolean;
 }
@@ -78,11 +73,7 @@ export function fafsaAppReducer(
   switch (action.type) {
     case 'SET_VALUE': {
       const app = setAtPath(state.app, action.keypath, action.value);
-      // See the doc comment on `hasAttemptedSubmit`: once a submit has
-      // been attempted, every field needs to be validated as required
-      // regardless of whether it's been individually touched, so editing
-      // one field doesn't make every other still-blank field's error
-      // vanish.
+      // See hasAttemptedSubmit above for why the schema choice flips.
       const errors = getFieldErrors(
         state.hasAttemptedSubmit
           ? parseFafsaApplication(app)
@@ -97,14 +88,9 @@ export function fafsaAppReducer(
       return { ...state, touched };
     }
     case 'VALIDATE_FOR_SUBMIT': {
-      // Deliberately re-parses with the *strict* schema, not the draft one
-      // `SET_VALUE` uses — the draft schema's `.optional()` wrapper treats
-      // a field the user never reached as `undefined` and skips validating
-      // it entirely, which is exactly wrong at submit time: every required
-      // field needs to be checked regardless of whether it was ever
-      // touched. Every path with an error is added to `touched` too, so a
-      // field the user never interacted with still shows its message
-      // instead of silently failing validation with nothing visible.
+      // Strict schema, not draft — checks every required field regardless
+      // of whether it was touched, and touches every erroring path so it
+      // actually renders instead of failing silently.
       const errors = getFieldErrors(parseFafsaApplication(state.app));
       const touched = new Set(state.touched);
       for (const path of Object.keys(errors)) {
@@ -116,38 +102,19 @@ export function fafsaAppReducer(
 }
 
 /**
- * Builds the reducer's initial state from optional caller-supplied data
- * (see `FafsaAppProvider`'s `initialData` prop) — used as `useReducer`'s
- * lazy-init function, so this only ever runs once, on mount, not on every
- * render or every time `initialData` itself changes. With no `initialData`,
- * this is just `initialFafsaAppState`, unchanged. With `initialData`
- * (even `{}`), the seeded `app` is run straight through the exact same
- * `VALIDATE_FOR_SUBMIT` logic a real failed submit uses — the *strict*
- * schema (not the draft one `SET_VALUE` normally uses before a submit has
- * been attempted), with every erroring path added to `touched` and
- * `hasAttemptedSubmit` set `true` — rather than reimplementing that same
- * "strict-parse and touch every problem" logic a second time here.
- * Deliberate, not incidental: `initialData` may be partial or invalid
- * (a saved-but-unfinished application, data from another system), and the
- * whole point of accepting it is to show the user *everything* that's
- * still wrong immediately — a required field that's simply absent from
- * `initialData` needs to be flagged exactly like one the user left blank
- * and tried to submit, not silently treated as "not yet touched" the way
- * the draft schema would. Reusing `VALIDATE_FOR_SUBMIT` instead of a
- * bespoke seed-time computation also means `SET_VALUE`'s existing
- * `hasAttemptedSubmit`-gated schema choice keeps working correctly from
- * the first edit onward: without `hasAttemptedSubmit` already `true`,
- * fixing just one seeded-invalid field would revert `SET_VALUE` to the
- * draft schema and silently drop every other still-blank field's error
- * — the exact bug `hasAttemptedSubmit` exists to prevent (see its own
- * doc comment above), which would otherwise resurface here in a new
- * form. One thing this deliberately does *not* do: move focus to
- * `ErrorSummary` the way a real failed submit does (see
- * `focusErrorSummary`/`fafsa-application.tsx`) — stealing focus on
- * mount, before the user has taken any action at all, would be a jarring
- * surprise rather than a helpful one; `ErrorSummary` still renders
- * immediately (it's gated on `hasAttemptedSubmit`, now `true`), so
- * everything wrong is visible without anything forcibly grabbing focus.
+ * `useReducer`'s lazy-init function for `FafsaAppProvider`'s optional
+ * `initialData` prop — runs once, on mount. Reuses `VALIDATE_FOR_SUBMIT`
+ * wholesale (strict schema, touches every erroring path, sets
+ * `hasAttemptedSubmit`) instead of a bespoke seed-time computation, partly
+ * so a required field simply absent from `initialData` is flagged exactly
+ * like one the user left blank and submitted, and partly so
+ * `hasAttemptedSubmit` is already `true` before the first edit — otherwise
+ * fixing one seeded-invalid field would fall back to the draft schema and
+ * silently drop every other field's error (see `hasAttemptedSubmit`
+ * above). Deliberately doesn't move focus to `ErrorSummary` the way a real
+ * failed submit does — stealing focus on mount, before the user has done
+ * anything, would be jarring; the summary still renders immediately since
+ * it's gated on `hasAttemptedSubmit`.
  */
 export function createInitialFafsaAppState(
   initialData?: FafsaApplicationDraft,

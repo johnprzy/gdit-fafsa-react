@@ -11,28 +11,22 @@ export interface FafsaAppContextValue {
   errors: Record<string, FieldError[]>;
   touched: ReadonlySet<FafsaPath>;
   /**
-   * True from the first failed `validateForSubmit()` call onward (see
-   * `fafsa-app-reducer.ts`'s `VALIDATE_FOR_SUBMIT`), never reset back to
-   * false. `ErrorSummary` uses this to stay hidden until the user has
-   * actually tried to submit — before that, per-field errors on blur are
-   * feedback enough; a top-of-form summary appearing the moment a single
-   * field is blurred blank, before a submit has even been attempted,
-   * would be premature and naggy.
+   * True from the first `VALIDATE_FOR_SUBMIT`, never reset. `ErrorSummary`
+   * stays hidden until then — before that, per-field errors on blur are
+   * feedback enough; a top-of-form summary on the first blurred-blank
+   * field would be premature.
    */
   hasAttemptedSubmit: boolean;
   getValue: <P extends FafsaPath>(
     keypath: P,
   ) => PathValue<FafsaApplicationDraft, P> | undefined;
   /**
-   * `null` is accepted (in addition to the field's own value type and
-   * `undefined`) because the underlying Zod schemas treat `null` and
-   * `undefined` differently once a section is `.partial()`'d: `undefined`
-   * is what "not yet touched" looks like and is short-circuited by
-   * `.optional()` with no validation at all, while `null` still delegates
-   * into the field's own required-check. A field whose native value can't
-   * itself represent "explicitly cleared" as its own empty value (e.g. a
-   * number input can't commit `''`) commits `null` on blur instead so a
-   * blank required field still surfaces its error.
+   * `null` is accepted alongside the field's value type and `undefined`
+   * because the Zod schemas treat them differently once `.partial()`'d:
+   * `undefined` means "not yet touched" and skips validation entirely,
+   * while `null` still delegates into the required-check. Fields that
+   * can't represent "cleared" as their own empty value (e.g. a number
+   * input can't commit `''`) commit `null` instead.
    */
   setValue: <P extends FafsaPath>(
     keypath: P,
@@ -40,15 +34,11 @@ export interface FafsaAppContextValue {
   ) => void;
   touch: (keypath: FafsaPath) => void;
   /**
-   * Runs the strict (submit-time) schema against the current draft and
-   * returns the result directly, so the caller can branch on success
-   * without a second parse. On failure, also marks every field with an
-   * error as touched and replaces `errors` with the strict schema's error
-   * set (see the note on `VALIDATE_FOR_SUBMIT` in `fafsa-app-reducer.ts`)
-   * — applied synchronously (via `flushSync`, see `fafsa-app-provider.tsx`)
-   * so `ErrorSummary` has already rendered (and is already in the DOM) by
-   * the time this returns, letting the caller immediately query for and
-   * focus it.
+   * Runs the strict schema and returns the result directly so the caller
+   * can branch on success without a second parse. On failure, also
+   * touches every erroring field (see `VALIDATE_FOR_SUBMIT`) synchronously
+   * via `flushSync` (see `fafsa-app-provider.tsx`), so `ErrorSummary` is
+   * already in the DOM by the time this returns and can be focused.
    */
   validateForSubmit: () => ParseFafsaApplicationResult;
 }

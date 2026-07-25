@@ -2,19 +2,14 @@ import { FafsaErrorCode } from './error-codes';
 import { FieldType, fieldLabel } from './field-types';
 
 /**
- * Every validation message the schema can produce, organized by
- * `FafsaErrorCode` rather than scattered as inline template literals next
- * to each `ctx.addIssue()` call. Each code declares its own message-builder
- * shape here — most take the `FieldType` that failed, a few (rules that
- * always refer to the same fixed field(s), like `COLLEGE_EXCEEDS_HOUSEHOLD`
- * or `INVALID_STATE`) take nothing, and `STUDENT_TOO_YOUNG` takes the age
- * threshold so the wording stays in sync with whatever the actual rule
- * compares against.
- *
- * Because `ErrorMessages` is a plain object type (not `Record<FafsaErrorCode, X>`
- * for a single `X`), TypeScript enforces both parts at once: every code
- * must have an entry (exhaustiveness), and each entry must be called with
- * the right argument shape at every call site.
+ * Every validation message, organized by `FafsaErrorCode` instead of
+ * scattered as inline template literals at each `ctx.addIssue()` call.
+ * Most codes take the `FieldType` that failed; a few fixed-field rules
+ * (`COLLEGE_EXCEEDS_HOUSEHOLD`, `INVALID_STATE`) take nothing;
+ * `STUDENT_TOO_YOUNG` takes the age threshold so wording stays in sync
+ * with the actual rule. `ErrorMessages` being a plain object type (not
+ * `Record<FafsaErrorCode, X>` for one `X`) makes TS enforce both
+ * exhaustiveness and each entry's own argument shape.
  */
 type FieldMessage = (fieldType: FieldType) => string;
 type FixedMessage = () => string;

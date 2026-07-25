@@ -14,13 +14,11 @@ export const NumberInput: React.FunctionComponent<NumberInputProps> = ({
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
     const raw = event.target.value.trim();
-    // A number field can't itself hold '' as "explicitly cleared" the way
-    // a text field can, so a blank value commits `null` — that still
-    // routes through the field's required-check, unlike `undefined`
-    // (which the draft schema treats as "never touched" and skips
-    // validating). `raw` is otherwise guaranteed parseable: the HTML spec's
-    // value-sanitization algorithm for type="number" keeps its `.value`
-    // either "" or a valid number string, however the value got there.
+    // Can't hold '' as "cleared" the way text can, so blank commits `null`
+    // instead (still routes through the required-check, unlike
+    // `undefined`). `raw` is otherwise guaranteed parseable — the HTML
+    // spec's value-sanitization for type="number" keeps `.value` either
+    // "" or a valid number string.
     commit(raw === '' ? null : Number(raw));
   };
 

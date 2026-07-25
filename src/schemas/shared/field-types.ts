@@ -1,15 +1,9 @@
 /**
- * Identifies every field this schema knows about. Schema functions that
- * build a validation message (`required`, `ssn`, `nonNegativeNumber`,
- * `positiveInteger`) take a `FieldType` rather than a raw label string, and
- * look the friendly name up from `FIELD_LABELS` below — so renaming how a
- * field reads to the user is a one-line change here instead of a hunt
- * through every call site that happens to mention it.
- *
- * A plain `as const` object, not a TS `enum` — same reasoning as
- * `FafsaErrorCode` in `./error-codes.ts`: this project's
- * `erasableSyntaxOnly` tsconfig setting rejects the `enum` keyword outright
- * (it isn't erasable syntax).
+ * Identifies every field this schema knows about; message-building schema
+ * functions take a `FieldType` and look the label up from `FIELD_LABELS`
+ * below, so renaming a field's display text is a one-line change instead
+ * of a hunt through call sites. Plain `as const` object, not a TS `enum`
+ * — same reasoning as `FafsaErrorCode` (`erasableSyntaxOnly` rejects `enum`).
  */
 export const FieldType = {
   FIRST_NAME: 'FIRST_NAME',

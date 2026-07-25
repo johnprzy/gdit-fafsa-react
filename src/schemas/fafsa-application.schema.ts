@@ -32,23 +32,16 @@ const maritalStatusSchema = required(
 );
 
 /**
- * `.prefault({})` (not `.default({})`) on the three unconditionally-
- * required, object-shaped sections — a section the user never touched at
- * all is `undefined` at submit time, and without this, `z.object()` would
- * reject that `undefined` with one generic "expected object, received
- * undefined" issue at the *section's own* path (e.g. `studentInfo`), never
- * descending into its fields at all — so nothing would show a per-field
- * REQUIRED error, and that section's fields would silently be missing
- * from `ErrorSummary`'s listing entirely on submit. `.prefault()`
- * substitutes `{}` for a
- * missing section *and then still validates it* (unlike `.default()`,
- * which would skip validation and just accept the substituted value) —
- * so the substituted `{}` immediately fails each field's own
- * `required()` check, producing the normal per-field REQUIRED issues
- * (`studentInfo.firstName`, etc.) instead of one opaque section-level one.
- * The `as` casts exist only because `.prefault()`'s TS signature expects
- * an already-valid value of the schema's output type — `{}` deliberately
- * isn't one, since the whole point is for it to fail validation.
+ * `.prefault({})`, not `.default({})`, on the three unconditionally-
+ * required object sections — an untouched section is `undefined` at
+ * submit time, and without this `z.object()` rejects it with one opaque
+ * "expected object" issue at the section's own path, never descending
+ * into fields to produce per-field REQUIRED errors. `.prefault()`
+ * substitutes `{}` and *still validates it* (unlike `.default()`, which
+ * would skip validation), so it immediately fails each field's own
+ * `required()` check instead. The `as` casts exist only because
+ * `.prefault()` expects an already-valid value — `{}` deliberately isn't
+ * one, since the point is for it to fail.
  */
 const fafsaApplicationBaseSchema = z.object({
   studentInfo: studentInfoSchema.prefault(
@@ -80,13 +73,10 @@ type CrossSectionInput = {
 };
 
 /**
- * The `parentIncome` and `spouse` rules are the only ones that genuinely
- * cross sections (a status flag gating whether another section's fields
- * are required), so this is the only refinement that needs to live at the
- * top level. It's written defensively — every check is gated on the
- * fields it needs being present — so it behaves correctly against both
- * the strict (fully-populated) and draft (partially-populated) schemas
- * below, which both call it.
+ * `parentIncome` and `spouse` are the only rules that genuinely cross
+ * sections, so this is the only refinement needed at the top level.
+ * Written defensively (every check guards its own fields' presence) so it
+ * behaves correctly against both the strict and draft schemas below.
  */
 function crossSectionRules(
   data: CrossSectionInput,

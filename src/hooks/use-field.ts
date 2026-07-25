@@ -8,15 +8,12 @@ export interface UseFieldResult<P extends FafsaPath> {
   errors: FieldError[];
   displayedErrors: FieldError[];
   /**
-   * There's deliberately no standalone `touch()` alongside this — marking
-   * a field touched without also committing a value the schema recognizes
-   * as "blank" (`''`/`null`, never plain `undefined`) can never actually
-   * surface a REQUIRED error: `.partial()`'s `.optional()` wrapper treats
-   * `undefined` as "not yet touched" and skips validating it entirely,
-   * regardless of the `touched` set. A control with no natural "blank"
-   * value of its own (e.g. a radio group with nothing selected) still has
-   * to `commit(null)` on blur to make that state visible to the schema —
-   * see `radio-group.tsx`.
+   * No standalone `touch()` — marking a field touched without committing
+   * a schema-recognized "blank" (`''`/`null`, never plain `undefined`)
+   * can never surface a REQUIRED error, since `.optional()` skips
+   * `undefined` regardless of the `touched` set. A control with no
+   * natural blank value (e.g. an unselected radio group) commits `null`
+   * on blur instead — see `radio-group.tsx`.
    */
   commit: (
     value: PathValue<FafsaApplicationDraft, P> | null | undefined,
@@ -24,12 +21,9 @@ export interface UseFieldResult<P extends FafsaPath> {
 }
 
 /**
- * Deliberately state/behavior only — no `id`/`aria-*` here. Those are DOM
- * conventions specific to how a given control renders (a single `<input>`
- * keyed by its own keypath vs. e.g. a future radio group with one input
- * per option), so each component derives its own from `keypath` instead
- * of the hook baking in an input-shaped assumption every field type would
- * have to fit.
+ * State/behavior only — no `id`/`aria-*`, since those are DOM conventions
+ * specific to how a control renders (one `<input>` vs. a radio group with
+ * one per option); each component derives its own from `keypath` instead.
  */
 export function useField<P extends FafsaPath>(keypath: P): UseFieldResult<P> {
   const ctx = useFafsaAppContext('useField');

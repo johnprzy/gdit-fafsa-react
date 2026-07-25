@@ -16,33 +16,18 @@ export interface ShowWhenProps {
 }
 
 /**
- * Renders `children` only while `when(app)` is true, re-evaluated against
- * the live draft on every context change — so e.g. wrapping the spouse
- * fieldset in `<ShowWhen when={(app) => app.maritalStatus === 'married'}>`
- * makes it appear/disappear the instant marital status changes, not just
- * at submit time.
- *
- * Hiding a section does not clear any values already entered under it —
- * it only stops rendering; the underlying context state (and any errors
- * already recorded against it) is untouched, so re-showing it later
- * restores exactly what was there. This is safe because the cross-section
- * rules that gate those fields' required-ness (see
- * `fafsa-application.schema.ts`) already ignore a hidden field's stored
- * value once its own gating condition no longer holds — a stale
- * `spouse.firstName` sitting in state after switching back to "single"
- * produces no error, because `crossSectionRules` only looks at spouse
- * fields when `maritalStatus === 'married'` in the first place.
- *
- * A sighted user sees `children` appear/disappear, but nothing tells a
- * screen reader user the same thing happened unless it's announced
- * separately — the appearing/disappearing content itself can't announce
- * its own arrival, since a live region has to already exist in the DOM
- * *before* it changes for most assistive tech to pick the change up; one
- * that's created and populated in the same paint (which is exactly what
- * conditionally rendering `children` would do here) is unreliable. So a
- * small, visually-hidden `role="status"` region is rendered unconditionally
- * — it never unmounts — and only its text changes, to "{label} shown" /
- * "{label} hidden", whenever `when(app)`'s result flips.
+ * Renders `children` only while `when(app)` is true, re-evaluated on every
+ * context change (e.g. spouse fields appear/disappear the instant marital
+ * status changes, not just at submit time). Hiding a section only stops
+ * rendering it — stored values and errors are untouched, so re-showing it
+ * restores exactly what was there; safe because the cross-section rules
+ * already ignore a hidden field's value once its gating condition no
+ * longer holds. A visually-hidden `role="status"` region is rendered
+ * unconditionally (never unmounts) with text set to "{label} shown"/
+ * "hidden" whenever `when(app)` flips, since a live region has to already
+ * exist in the DOM *before* it changes for most AT to announce it — one
+ * created and populated in the same paint (i.e. `children` itself) isn't
+ * reliably announced.
  */
 export const ShowWhen: React.FunctionComponent<ShowWhenProps> = ({
   when,
@@ -52,16 +37,13 @@ export const ShowWhen: React.FunctionComponent<ShowWhenProps> = ({
   const { app } = useFafsaAppContext('ShowWhen');
   const visible = when(app);
 
-  // React's documented "adjusting state when a prop changes" pattern:
-  // comparing against a piece of *state* mirroring the previous render's
-  // result, and calling setState conditionally, directly in the render
-  // body (not in an effect). React bails out and re-renders immediately
-  // with the update before committing anything to the DOM, so this is one
-  // extra render pass, not an extra paint — and refs are deliberately not
-  // used for this: reading/writing `ref.current` during render is exactly
-  // what `eslint-plugin-react-hooks`'s `react-hooks/refs` rule (correctly)
-  // rejects, since a ref mutation during render isn't guaranteed to be
-  // reflected in that same render's output the way state is.
+  // React's "adjusting state when a prop changes" pattern: compare against
+  // state mirroring the previous render and call setState conditionally
+  // during render (not in an effect) — React bails out and re-renders
+  // before committing, so this costs an extra render pass, not an extra
+  // paint. A ref won't do here: react-hooks/refs correctly rejects
+  // mutating one during render, since it isn't guaranteed to be reflected
+  // in that render's own output.
   const [previousVisible, setPreviousVisible] = useState(visible);
   const [announcement, setAnnouncement] = useState('');
   if (previousVisible !== visible) {

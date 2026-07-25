@@ -13,19 +13,14 @@
   font-size: 1rem;
 }
 
-// In normal flow, not absolutely positioned. An earlier version anchored
-// this to the bottom of the input with `position: absolute` and gave
-// `.field` a fixed `margin-bottom` sized to exactly one line, so an error
-// appearing/disappearing never shifted the field below it. That broke on
-// narrow viewports: a message long enough to wrap to two lines (e.g. "SSN
-// must be in the format XXX-XX-XXXX." at 320px) overflowed the reserved
-// one-line space and rendered on top of the next field's label instead of
-// pushing it down. In normal flow, an empty <span> with this line-height
-// still reserves one line's worth of space via its own line box even with
-// no text — so the common case (no error, or an error that fits on one
-// line) looks identical to before — but a wrapped error now grows the
-// element's real height instead of overflowing a fixed one, correctly
-// pushing later fields down rather than overlapping them.
+// Normal flow, not absolutely positioned — an earlier absolutely-
+// positioned version reserved a fixed one-line margin to avoid shifting
+// later fields, but a wrapped error (e.g. the SSN format message at
+// 320px) overflowed that fixed space and rendered on top of the next
+// field's label. In flow, an empty <span> still reserves one line via its
+// own line-height (so the common case looks identical), but a wrapped
+// error grows the element's real height and correctly pushes later
+// fields down instead of overlapping them. See DECISIONS.md.
 .error {
   display: block;
   margin-top: 0.25rem;
@@ -42,16 +37,10 @@
   font-size: 1rem;
 }
 
-// Plain :focus, not :focus-visible — confirmed empirically that Chrome's
-// :focus-visible heuristic evaluates false for a radio focused
-// programmatically as a side effect of clicking a *different* element
-// (e.g. ErrorSummary's focusField() landing on a radio group), even
-// though the exact same programmatic focus on a
-// text input *does* satisfy :focus-visible there. Native radio/checkbox
-// controls appear to get a stricter default focus-visible heuristic than
-// text-like inputs. Relying on the browser's default (focus-visible-gated)
-// ring left a radio field genuinely focused but with no visible
-// indication of it whatsoever.
+// Plain :focus, not :focus-visible — Chrome's :focus-visible heuristic
+// evaluates false for a radio focused programmatically (e.g. via
+// ErrorSummary's focusField()), unlike the same programmatic focus on a
+// text input, leaving a genuinely focused radio with no visible ring.
 .radioOption input:focus {
   outline: 2px solid #1a73e8;
   outline-offset: 2px;
