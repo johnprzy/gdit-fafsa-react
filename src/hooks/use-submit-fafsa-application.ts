@@ -7,21 +7,21 @@ export type SubmitStatus = 'idle' | 'submitting' | 'success';
  * Owns the form's submit *logic*: run the strict schema, and either
  * simulate an API call and report success, or report failure. Returns
  * whether the attempt succeeded rather than acting on failure itself —
- * deliberately doesn't touch the DOM (e.g. moving focus to the first
- * invalid field). Where focus should go in response to a failed
- * validation is a property of a specific rendered form's layout, not this
- * hook's business logic, so that decision belongs to the component that
- * renders the form (`fafsa-application.tsx`), not here.
+ * deliberately doesn't touch the DOM (e.g. moving focus to the error
+ * summary). Where focus should go in response to a failed validation is
+ * a property of a specific rendered form's layout, not this hook's
+ * business logic, so that decision belongs to the component that renders
+ * the form (`fafsa-application.tsx`), not here. Takes no arguments —
+ * triggered by `SubmitButton`'s own `onClick`, not a native `<form
+ * onSubmit>` (this app has no submit-type control anywhere, specifically
+ * so pressing Enter in a field never submits the form), so there's no
+ * event to receive or prevent the default of.
  */
 export function useSubmitFafsaApplication() {
   const { validateForSubmit } = useFafsaAppContext('useSubmitFafsaApplication');
   const [status, setStatus] = useState<SubmitStatus>('idle');
 
-  const attemptSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ): Promise<boolean> => {
-    event.preventDefault();
-
+  const attemptSubmit = async (): Promise<boolean> => {
     const result = validateForSubmit();
     if (!result.success) {
       return false;

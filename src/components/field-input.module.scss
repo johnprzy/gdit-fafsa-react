@@ -43,8 +43,8 @@
 // Plain :focus, not :focus-visible — confirmed empirically that Chrome's
 // :focus-visible heuristic evaluates false for a radio focused
 // programmatically as a side effect of clicking a *different* element
-// (e.g. ErrorSummary's focusField(), or focusFirstInvalidField() landing
-// on a radio group), even though the exact same programmatic focus on a
+// (e.g. ErrorSummary's focusField() landing on a radio group), even
+// though the exact same programmatic focus on a
 // text input *does* satisfy :focus-visible there. Native radio/checkbox
 // controls appear to get a stricter default focus-visible heuristic than
 // text-like inputs. Relying on the browser's default (focus-visible-gated)

@@ -27,13 +27,12 @@ export const DateInput: React.FunctionComponent<DateInputProps> = ({
         placeholder={placeholder}
         aria-invalid={isInvalid}
         aria-describedby={errorId}
-        // See the comments on data-invalid/data-field in text-input.tsx.
-        data-invalid={isInvalid || undefined}
+        // See the comment on data-field in text-input.tsx.
         data-field={keypath}
         onBlur={handleBlur}
         defaultValue={value}
       />
-      <span id={errorId} className={styles.error}>
+      <span id={errorId} className={styles.error} aria-live="polite">
         {displayedErrors.map((error) => error.message).join(' ')}
       </span>
     </div>

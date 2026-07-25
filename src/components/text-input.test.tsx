@@ -19,7 +19,7 @@ describe('TextInput', () => {
     expect(input).toHaveAccessibleDescription('');
   });
 
-  it('shows the error and flips aria-invalid in the same blur when left blank', async () => {
+  it('flips aria-invalid on blur when left blank, and exposes the reason via aria-describedby', async () => {
     const user = userEvent.setup();
     renderTextInput();
     const input = screen.getByRole('textbox', { name: 'First name' });
@@ -29,6 +29,21 @@ describe('TextInput', () => {
 
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('First name is required.');
+    const errorSpan = document.getElementById('studentInfo.firstName-error');
+    expect(errorSpan).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('shows the INVALID_NAME_FORMAT error and reason for a name containing a digit', async () => {
+    const user = userEvent.setup();
+    renderTextInput();
+    const input = screen.getByRole('textbox', { name: 'First name' });
+
+    await user.type(input, 'Jane2');
+    await user.tab();
+
+    expect(input).toHaveAccessibleDescription(
+      'First name may only contain letters, spaces, hyphens, and apostrophes.',
+    );
   });
 
   it('clears/never shows an error when blurred with a valid value', async () => {

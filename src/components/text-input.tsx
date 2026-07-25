@@ -29,13 +29,7 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
         placeholder={placeholder}
         aria-invalid={isInvalid}
         aria-describedby={errorId}
-        // Plain data attributes, not ARIA ones — query hooks only.
-        // data-invalid: a failed submit finds and focuses the first
-        // invalid field in DOM order (see focus-first-invalid-field.ts).
-        // Omitted entirely when false, rather than "false", so the
-        // selector `[data-invalid="true"]` unambiguously matches only
-        // fields that are actually invalid right now.
-        data-invalid={isInvalid || undefined}
+        // Plain data attribute, not an ARIA one — a query hook only.
         // data-field: identifies *this* field regardless of validity, so
         // ErrorSummary's per-entry links can jump straight to the field a
         // given error belongs to (see focus-field.ts).
@@ -43,7 +37,7 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
         onBlur={handleBlur}
         defaultValue={value}
       />
-      <span id={errorId} className={styles.error}>
+      <span id={errorId} className={styles.error} aria-live="polite">
         {displayedErrors.map((error) => error.message).join(' ')}
       </span>
     </div>

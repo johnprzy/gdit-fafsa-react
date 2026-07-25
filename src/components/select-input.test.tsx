@@ -60,6 +60,8 @@ describe('SelectInput', () => {
     expect(select).toHaveAccessibleDescription(
       'State of legal residence is required.',
     );
+    const errorSpan = document.getElementById('stateOfResidence-error');
+    expect(errorSpan).toHaveAttribute('aria-live', 'polite');
   });
 
   it('selecting a valid option and blurring clears the error', () => {
@@ -74,5 +76,20 @@ describe('SelectInput', () => {
     expect(select).toHaveValue('CA');
     expect(select).toHaveAttribute('aria-invalid', 'false');
     expect(select).toHaveAccessibleDescription('');
+  });
+
+  it('surfaces the REQUIRED error again if a valid selection is changed back to the placeholder', () => {
+    renderStateSelect();
+    const select = screen.getByRole('combobox', {
+      name: 'State of legal residence',
+    });
+
+    fireEvent.change(select, { target: { value: 'CA' } });
+    fireEvent.change(select, { target: { value: '' } });
+    fireEvent.blur(select);
+
+    expect(select).toHaveAccessibleDescription(
+      'State of legal residence is required.',
+    );
   });
 });

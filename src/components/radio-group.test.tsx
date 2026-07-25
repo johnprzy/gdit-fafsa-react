@@ -66,9 +66,9 @@ describe('RadioGroup', () => {
     await user.tab();
     await user.tab();
 
-    expect(document.getElementById('maritalStatus-error')).toHaveTextContent(
-      'Marital status is required.',
-    );
+    const errorSpan = document.getElementById('maritalStatus-error');
+    expect(errorSpan).toHaveTextContent('Marital status is required.');
+    expect(errorSpan).toHaveAttribute('aria-live', 'polite');
   });
 
   it('each option is individually associated with its own label, not sharing one', () => {

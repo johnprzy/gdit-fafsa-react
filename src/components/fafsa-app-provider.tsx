@@ -38,9 +38,8 @@ export const FafsaAppProvider: React.FunctionComponent<{
           // flushSync forces this update to apply and commit to the DOM
           // synchronously, before validateForSubmit returns — the caller
           // (the submit handler) needs to immediately query the DOM for
-          // the first now-invalid field and focus it, which only works if
-          // the data-invalid attributes are already there by the time
-          // it does.
+          // the now-rendered ErrorSummary and focus it, which only works
+          // if it's already there by the time it does.
           flushSync(() => {
             dispatch({ type: 'VALIDATE_FOR_SUBMIT' });
           });

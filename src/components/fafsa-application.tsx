@@ -17,7 +17,7 @@ import { ShowWhen } from './show-when';
 import { SubmitButton } from './submit-button';
 import { ErrorSummary } from './error-summary';
 import { useSubmitFafsaApplication } from '../hooks/use-submit-fafsa-application';
-import { focusFirstInvalidField } from '../utils/focus-first-invalid-field';
+import { focusErrorSummary } from '../utils/focus-error-summary';
 import {
   shouldShowSpouseSection,
   shouldShowParentIncomeSection,
@@ -47,36 +47,34 @@ const MARITAL_STATUS_OPTIONS = MARITAL_STATUS_VALUES.map((value) => ({
 const FafsaApplicationForm: React.FunctionComponent = () => {
   const { status, attemptSubmit } = useSubmitFafsaApplication();
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    const succeeded = await attemptSubmit(event);
+  const handleSubmit = async () => {
+    const succeeded = await attemptSubmit();
     if (!succeeded) {
       // attemptSubmit only decides success/failure; moving focus in
       // response is this component's own job, not the submit hook's —
-      // it's the one that knows how the form is actually laid out.
-      focusFirstInvalidField();
+      // it's the one that knows how the form is actually laid out. Focus
+      // goes to the error summary, not straight to the first invalid
+      // field — see the doc comment on ErrorSummary for why.
+      focusErrorSummary();
     }
   };
 
   return (
-    // noValidate: without it, the browser's own native constraint
-    // validation (triggered here by NumberInput's `min` attribute) runs
-    // *before* our onSubmit handler ever sees the event — if any field
-    // fails a native constraint, the browser blocks the submit event
-    // entirely and focuses whatever it considers the first native-invalid
-    // field itself, bypassing handleSubmit/attemptSubmit/
-    // focusFirstInvalidField completely. That's a real bug, not
-    // hypothetical: a negative student income (fails native `min`) and an
-    // invalid date of birth (no native constraint violated at all, since
-    // "too young" isn't expressible as an HTML attribute) together meant
-    // the browser's own validation intercepted the submit and jumped to
-    // student income — skipping right past date of birth, which comes
-    // first in the form and *should* have been focused first. `min` is
-    // still only ever meant as a soft UX hint (arrow-key stepping floor),
-    // never a substitute for the schema (see the comment on it in
-    // field-props.ts) — `noValidate` is what actually keeps that true,
-    // by making sure native validation can't block or redirect submission
-    // on its own.
-    <form onSubmit={handleSubmit} noValidate>
+    // No onSubmit, no submit-type control anywhere below — SubmitButton
+    // is deliberately type="button" with its own onClick={handleSubmit},
+    // so pressing Enter in a field never submits the form (with no
+    // submit-type control for the browser's implicit-submission-on-Enter
+    // behavior to activate, it simply doesn't happen). This also sidesteps
+    // a real bug an earlier onSubmit-based version of this form hit: a
+    // native `min` attribute (NumberInput's UX-hint-only stepping floor —
+    // see field-props.ts) enables the browser's own constraint validation,
+    // which used to block the submit event and redirect focus to whatever
+    // *it* considered the first invalid field before React ever saw the
+    // event — skipping our own error summary entirely for a field with no
+    // native-expressible constraint (e.g. date of birth's age check). With
+    // no native submission path left at all, that interception can't
+    // happen regardless.
+    <form>
       <ErrorSummary />
       <fieldset>
         <legend>Student Info</legend>
@@ -163,7 +161,7 @@ const FafsaApplicationForm: React.FunctionComponent = () => {
         </ShowWhen>
       </fieldset>
 
-      <SubmitButton status={status} />
+      <SubmitButton status={status} onClick={handleSubmit} />
     </form>
   );
 };

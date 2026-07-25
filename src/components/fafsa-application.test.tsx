@@ -2,7 +2,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { FafsaApplication } from './fafsa-application';
 
 describe('FafsaApplication', () => {
-  it('moves focus to the first invalid field when submitting an empty form', async () => {
+  it('moves focus to the error summary when submitting an empty form', async () => {
     render(<FafsaApplication />);
 
     // handleSubmit awaits attemptSubmit before deciding whether to move
@@ -16,28 +16,20 @@ describe('FafsaApplication', () => {
       );
     });
 
-    // studentInfo.firstName is the first field in the rendered form, so
-    // it's where a completely blank submission should land focus.
-    const firstNameInput = screen.getByRole('textbox', {
-      name: 'First name',
-    });
-    expect(document.activeElement).toBe(firstNameInput);
-    expect(firstNameInput).toHaveAccessibleDescription(
-      'First name is required.',
-    );
-
-    // The error summary is additive, not a replacement for the focus
-    // jump above — it lists every problem at once, and clicking any one
-    // entry jumps straight to that field via data-field/focusField.
+    // Focus goes to the summary itself, not straight to the first invalid
+    // field — the user gets the full picture up front, then jumps to
+    // whichever problem they choose via that entry's click handler.
     const summary = screen.getByRole('alert');
+    expect(document.activeElement).toBe(summary);
     const lastNameEntry = screen.getByRole('button', {
       name: 'Last name is required.',
     });
     expect(summary).toContainElement(lastNameEntry);
+
     fireEvent.click(lastNameEntry);
-    expect(document.activeElement).toBe(
-      screen.getByRole('textbox', { name: 'Last name' }),
-    );
+    const lastNameInput = screen.getByRole('textbox', { name: 'Last name' });
+    expect(document.activeElement).toBe(lastNameInput);
+    expect(lastNameInput).toHaveAccessibleDescription('Last name is required.');
   });
 
   it('submits successfully and does not move focus anywhere when the whole form is valid', async () => {
@@ -88,7 +80,7 @@ describe('FafsaApplication', () => {
       });
 
       // No focus jump — nothing was invalid, so there was nothing to jump
-      // to; this is the branch focusFirstInvalidField's own tests can't
+      // to; this is the branch focusErrorSummary's own tests can't
       // exercise on their own, since it depends on the whole submit flow
       // actually succeeding.
       expect(document.activeElement).not.toBe(firstNameInput);
@@ -152,20 +144,20 @@ describe('FafsaApplication', () => {
     );
   });
 
-  it('moves focus to the first invalid field in DOM order, not whichever one the browser would natively flag first (regression)', async () => {
-    // Regression test: NumberInput sets a native `min` attribute (a UX
-    // hint — see field-props.ts), which enables the browser's own native
-    // constraint validation. Without `noValidate` on the form, a native
-    // constraint violation (household.numberInHousehold, which has
-    // `min={1}`) blocks the submit event before React's onSubmit ever
-    // runs, and the browser jumps focus to *its own* idea of the first
-    // invalid field instead — skipping right past studentInfo.dateOfBirth,
-    // which has no native constraint able to express "too young" at all,
-    // even though it comes first in the form and is exactly as invalid.
-    // (Student/parent income moved to CurrencyInput, a type="text" field
-    // with no native constraint of its own — household counts are the
-    // only fields left with a native `min`, so they're what exercises this
-    // now.)
+  it('surfaces every invalid field in the error summary, whether or not it has a native HTML constraint of its own', async () => {
+    // studentInfo.dateOfBirth has no native constraint able to express
+    // "too young" at all (that's a business rule, not an HTML attribute),
+    // while household.numberInHousehold does have a native `min` (a UX
+    // hint only — see field-props.ts) in addition to the schema's own
+    // MIN_HOUSEHOLD_SIZE check. This used to matter a lot more: an
+    // earlier, `<form onSubmit>`-based version of this app let the
+    // browser's native constraint validation intercept the submit event
+    // before React ever saw it, redirecting focus to whichever field
+    // *it* considered first-invalid and skipping our own error summary
+    // for fields (like date of birth) it didn't understand. With no
+    // submit-type control anywhere in the form now (see SubmitButton),
+    // that interception can't happen at all — this just confirms both
+    // kinds of field still show up correctly regardless.
     render(<FafsaApplication />);
 
     const fillText = (label: string, value: string) => {
@@ -205,6 +197,17 @@ describe('FafsaApplication', () => {
       );
     });
 
-    expect(document.activeElement).toBe(dobInput);
+    const summary = screen.getByRole('alert');
+    expect(document.activeElement).toBe(summary);
+    expect(
+      screen.getByRole('button', {
+        name: 'Student must be at least 14 years old.',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'Number in household must be at least 1.',
+      }),
+    ).toBeInTheDocument();
   });
 });

@@ -38,9 +38,9 @@ const maritalStatusSchema = required(
  * reject that `undefined` with one generic "expected object, received
  * undefined" issue at the *section's own* path (e.g. `studentInfo`), never
  * descending into its fields at all — so nothing would show a per-field
- * REQUIRED error, and `data-invalid` (see `text-input.tsx`) would never
- * appear on any of that section's inputs, silently breaking "focus the
- * first invalid field" on submit. `.prefault()` substitutes `{}` for a
+ * REQUIRED error, and that section's fields would silently be missing
+ * from `ErrorSummary`'s listing entirely on submit. `.prefault()`
+ * substitutes `{}` for a
  * missing section *and then still validates it* (unlike `.default()`,
  * which would skip validation and just accept the substituted value) —
  * so the substituted `{}` immediately fails each field's own

@@ -56,6 +56,11 @@ The form is functionally complete: every FAFSA field and section (student info,
 household, spouse, financial, residence), all 7 required validation rules, conditional
 field visibility, currency-formatted income fields, blur-time and submit-time
 validation with an error summary plus focus management, and a simulated submit flow.
-Remaining gaps are manual screen reader testing (VoiceOver/NVDA) and automated
-accessibility tooling (axe-core/Lighthouse) — see `DECISIONS.md` for full design
-rationale, trade-offs, and what's still open.
+
+Accessibility has been verified two ways: automated (Chrome DevTools Lighthouse,
+accessibility category — 100/100) and manual (VoiceOver on both macOS Safari and
+Chrome, across multiple rounds of testing against the actual rendered form).
+Testing both browsers turned up a Chrome-only bug in native `<input type="date">`
+value announcement — see `DECISIONS.md` for details. NVDA (Windows) was
+not tested. See `DECISIONS.md` for full design rationale, trade-offs, and what's
+still open.

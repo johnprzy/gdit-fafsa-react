@@ -12,10 +12,10 @@ import { useSubmitFafsaApplication } from './use-submit-fafsa-application';
  * for); the "fill valid data" button commits every other required field
  * directly through `useField`, since `validateForSubmit` always runs the
  * real, full strict schema regardless of which fields happen to be
- * mounted. Note this harness's `onSubmit` is `attemptSubmit` directly,
- * with no extra focus-management wrapper around it — that wrapper is
- * `fafsa-application.tsx`'s own responsibility, tested separately in
- * `fafsa-application.test.tsx`, not this hook's.
+ * mounted. Note this harness wires `SubmitButton`'s `onClick` straight to
+ * `attemptSubmit`, with no extra focus-management wrapper around it —
+ * that wrapper is `fafsa-application.tsx`'s own responsibility, tested
+ * separately in `fafsa-application.test.tsx`, not this hook's.
  */
 function Harness() {
   const { status, attemptSubmit } = useSubmitFafsaApplication();
@@ -43,7 +43,7 @@ function Harness() {
   };
 
   return (
-    <form onSubmit={attemptSubmit}>
+    <form>
       <TextInput keypath="studentInfo.firstName" label="First name" />
       <TextInput keypath="studentInfo.lastName" label="Last name" />
       <button type="button" onClick={fillRestOfFormValidly}>
@@ -52,7 +52,7 @@ function Harness() {
       <button type="button" onClick={() => firstName.commit('Jane')}>
         Fill first name
       </button>
-      <SubmitButton status={status} />
+      <SubmitButton status={status} onClick={attemptSubmit} />
     </form>
   );
 }

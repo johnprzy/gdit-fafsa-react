@@ -9,7 +9,6 @@ export function RadioGroup<V extends string>({
 }: RadioGroupProps<V>) {
   const { value, displayedErrors, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
-  const isInvalid = displayedErrors.length > 0;
 
   const handleBlur = () => {
     // Only commit on blur if nothing has been picked yet. A radio has no
@@ -56,21 +55,19 @@ export function RadioGroup<V extends string>({
                 commit(option.value as Parameters<typeof commit>[0])
               }
               aria-describedby={errorId}
-              // Both only on the first option, not every one — an error
-              // (or a jump-to-this-field request) means landing somewhere
-              // in the group, and selecting any option resolves the group
-              // as a whole immediately via onChange, so the first option
-              // is the sensible, single place to land focus either way.
-              // See the comments on data-invalid/data-field in
-              // text-input.tsx.
-              data-invalid={(index === 0 && isInvalid) || undefined}
+              // Only on the first option, not every one — a jump-to-this-
+              // field request means landing somewhere in the group, and
+              // selecting any option resolves the group as a whole
+              // immediately via onChange, so the first option is the
+              // sensible, single place to land focus. See the comment on
+              // data-field in text-input.tsx.
               data-field={index === 0 ? keypath : undefined}
             />
             <label htmlFor={optionId}>{option.label}</label>
           </span>
         );
       })}
-      <span id={errorId} className={styles.error}>
+      <span id={errorId} className={styles.error} aria-live="polite">
         {displayedErrors.map((error) => error.message).join(' ')}
       </span>
     </fieldset>

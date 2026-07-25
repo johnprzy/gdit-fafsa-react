@@ -5,7 +5,6 @@ import { useFafsaAppContext } from './use-fafsa-app-context';
 
 export interface UseFieldResult<P extends FafsaPath> {
   value: PathValue<FafsaApplicationDraft, P> | undefined;
-  touched: boolean;
   errors: FieldError[];
   displayedErrors: FieldError[];
   /**
@@ -41,7 +40,6 @@ export function useField<P extends FafsaPath>(keypath: P): UseFieldResult<P> {
 
   return {
     value: ctx.getValue(keypath),
-    touched: isTouched,
     errors: fieldErrors,
     displayedErrors,
     commit: (value) => {

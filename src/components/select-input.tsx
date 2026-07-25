@@ -32,8 +32,7 @@ export function SelectInput<V extends string>({
         onBlur={handleBlur}
         aria-invalid={isInvalid}
         aria-describedby={errorId}
-        // See the comments on data-invalid/data-field in text-input.tsx.
-        data-invalid={isInvalid || undefined}
+        // See the comment on data-field in text-input.tsx.
         data-field={keypath}
       >
         {/*
@@ -53,7 +52,7 @@ export function SelectInput<V extends string>({
           </option>
         ))}
       </select>
-      <span id={errorId} className={styles.error}>
+      <span id={errorId} className={styles.error} aria-live="polite">
         {displayedErrors.map((error) => error.message).join(' ')}
       </span>
     </div>

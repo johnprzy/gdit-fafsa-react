@@ -39,6 +39,10 @@ describe('NumberInput', () => {
     expect(input).toHaveAccessibleDescription(
       'Number in household is required.',
     );
+    const errorSpan = document.getElementById(
+      'household.numberInHousehold-error',
+    );
+    expect(errorSpan).toHaveAttribute('aria-live', 'polite');
   });
 
   it('clears the error when blurred with a valid numeric value', async () => {

@@ -25,17 +25,15 @@ describe('useField', () => {
 
     // Errors exist on the field (proven via the untouched field's own
     // `errors`) but aren't shown until it's touched.
-    expect(result.current.spouse.touched).toBe(false);
     expect(result.current.spouse.errors.length).toBeGreaterThan(0);
     expect(result.current.spouse.displayedErrors).toEqual([]);
   });
 
-  it('commit marks the field touched and populates displayedErrors when invalid', () => {
+  it('commit populates displayedErrors when invalid', () => {
     const { result } = renderHook(() => useField('studentInfo.firstName'), {
       wrapper,
     });
 
-    expect(result.current.touched).toBe(false);
     expect(result.current.displayedErrors).toEqual([]);
 
     act(() => {
@@ -45,7 +43,6 @@ describe('useField', () => {
       result.current.commit('');
     });
 
-    expect(result.current.touched).toBe(true);
     expect(result.current.value).toBe('');
     expect(result.current.displayedErrors.length).toBeGreaterThan(0);
   });
@@ -59,7 +56,6 @@ describe('useField', () => {
       result.current.commit('Jane');
     });
 
-    expect(result.current.touched).toBe(true);
     expect(result.current.value).toBe('Jane');
     expect(result.current.displayedErrors).toEqual([]);
   });
@@ -69,14 +65,12 @@ describe('useField', () => {
       wrapper,
     });
 
-    expect(result.current.touched).toBe(false);
     expect(result.current.displayedErrors).toEqual([]);
 
     act(() => {
       result.current.commit(null);
     });
 
-    expect(result.current.touched).toBe(true);
     expect(result.current.value).toBeUndefined();
     expect(result.current.displayedErrors.length).toBeGreaterThan(0);
   });

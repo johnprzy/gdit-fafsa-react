@@ -29,6 +29,8 @@ describe('DateInput', () => {
 
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Date of birth is required.');
+    const errorSpan = document.getElementById('studentInfo.dateOfBirth-error');
+    expect(errorSpan).toHaveAttribute('aria-live', 'polite');
   });
 
   it('shows the STUDENT_TOO_YOUNG error for a birth date under the minimum age', () => {

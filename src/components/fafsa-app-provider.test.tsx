@@ -25,12 +25,10 @@ describe('validateForSubmit', () => {
     });
 
     expect(submitResult).toMatchObject({ success: false });
-    // Untouched before submit, now visibly flagged — this is the whole
+    // Unvisited before submit, now visibly flagged — this is the whole
     // point: a field the user never reached still shows its error once a
     // submit is attempted.
-    expect(result.current.firstName.touched).toBe(true);
     expect(result.current.firstName.displayedErrors.length).toBeGreaterThan(0);
-    expect(result.current.state.touched).toBe(true);
     expect(result.current.state.displayedErrors.length).toBeGreaterThan(0);
   });
 

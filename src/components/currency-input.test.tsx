@@ -28,6 +28,8 @@ describe('CurrencyInput', () => {
 
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Student income is required.');
+    const errorSpan = document.getElementById('income.studentIncome-error');
+    expect(errorSpan).toHaveAttribute('aria-live', 'polite');
   });
 
   it('formats a valid value as currency on blur and clears the error', () => {

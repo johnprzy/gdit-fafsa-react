@@ -270,8 +270,25 @@ label }` pair sitting next to each `<RadioGroup>` call site that could
 
 This section covers accessibility decisions across every field type built so
 far — text/number/date/currency inputs, radio groups, the state dropdown,
-and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
-(axe-core/Lighthouse) testing are still deferred to a follow-up pass.
+and the error summary.
+
+Tested two ways, deliberately not treated as substitutes for each other:
+**automated** (Chrome DevTools Lighthouse, accessibility category — which
+runs on `axe-core` under the hood, so this also covers what a separate axe
+DevTools pass would have checked) scores **100**; and **manual, real
+screen-reader testing** (VoiceOver on both macOS Safari and Chrome) across
+multiple rounds of the actual rendered form, which is what actually caught
+every bug documented below — a proactive-description-announcement quirk
+specific to WebKit, a Chrome `:focus-visible` heuristic gap on radio
+inputs, a VoiceOver Read-All double-read, and a Chrome-only native
+`<input type="date">` value-announcement bug. None of those are things a
+static/DOM-level audit like Lighthouse can see: it checks structural
+things (contrast ratios, ARIA attribute validity, label associations,
+landmark structure), not runtime screen-reader behavior. A 100 is a real,
+useful signal — it means nothing structurally obvious was missed — but it
+isn't evidence the
+form is fully accessible in actual use, which is why the manual testing
+below is treated as the more load-bearing of the two.
 
 - **Every field is a real `<label htmlFor>` / `<input id>` pair**, not a
   placeholder-as-label or an ARIA-only association — this is what makes the
@@ -314,17 +331,48 @@ and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
   what makes it easy to miss if Safari isn't specifically tested with
   default settings. Worth keeping in mind (and mentioning up front) for
   anyone testing this app's keyboard navigation in Safari.
-- **`focusField()`/`focusFirstInvalidField()` landing on a radio group's
-  first option genuinely moves focus there (`document.activeElement` is
-  correct), but Chrome showed no visible ring at all — a real bug, found
-  by checking in an actual browser, not just jsdom.** Confirmed the root
-  cause empirically: `document.activeElement.matches(':focus-visible')`
-  evaluated to `false` for the radio in this exact scenario (focus moved
-  programmatically, as a side effect of clicking a _different_ element —
-  an `ErrorSummary` entry), while the identical situation for a text
-  input (`focusFirstInvalidField()` landing on `studentInfo.firstName`
-  after a failed submit) had `:focus-visible` evaluate `true` and showed
-  its usual ring. Chrome's `:focus-visible` heuristic is apparently
+- **Known testing caveat: VoiceOver on Chrome (not Safari) sometimes
+  announces `DateInput`'s value as a nonsensical percentage (e.g. "minus
+  9.1 percent") instead of the actual date.** A Chromium-side bug, not
+  something in this app's own markup or ARIA — `<input type="date">`'s
+  month/day/year picker is rendered internally by the browser as separate
+  spin-button segments inside a shadow DOM the page has no access to.
+  Each segment is exposed to the accessibility tree with an implicit
+  min/max/value range but no `aria-valuetext`; in that situation, some
+  VoiceOver/Chrome version combinations announce the segment's position
+  as a percentage of its range rather than its actual value, instead of
+  falling back to reading the number. The year segment's native range is
+  enormous (the HTML date-input spec's bounds go back to year 1), so an
+  ordinary year like 2003 lands at a tiny, oddly-rounded percentage —
+  occasionally negative, depending on how the browser computes the base —
+  rather than anything meaningful. Confirmed as browser-level rather than
+  app-level by the same reasoning used for the Safari Tab-stop caveat
+  above: a bare `<input type="date">` with no attributes of its own
+  reproduces the same behavior in Chrome+VoiceOver. Didn't surface during
+  this app's (extensive) Safari/VoiceOver testing, since Safari's native
+  date-input implementation doesn't expose picker internals to the
+  accessibility tree the same way — a concrete example of why testing
+  across more than one browser/AT combination matters, not just one.
+  **Not fixed**: fixing it for real would mean replacing the native date
+  input with a fully custom one (e.g. three separately labeled
+  month/day/year fields, or a text field with format validation) built
+  and ARIA-authored entirely by this app, trading the native control's
+  free keyboard/mobile-picker behavior for full control over its
+  accessibility semantics — judged out of scope for this pass given it's
+  a Chromium platform bug rather than a defect in this app's own
+  implementation, but documented here as a known, real gap rather than
+  silently accepted.
+- **`focusField()` landing on a radio group's first option genuinely
+  moves focus there (`document.activeElement` is correct), but Chrome
+  showed no visible ring at all — a real bug, found by checking in an
+  actual browser, not just jsdom.** Confirmed the root cause empirically:
+  `document.activeElement.matches(':focus-visible')` evaluated to `false`
+  for the radio in this exact scenario (focus moved programmatically, as
+  a side effect of clicking a _different_ element — an `ErrorSummary`
+  entry), while the identical situation for a text input (`focusField()`
+  landing on a text field via its own `ErrorSummary` entry) had
+  `:focus-visible` evaluate `true` and showed its usual ring. Chrome's
+  `:focus-visible` heuristic is apparently
   stricter for native radio/checkbox controls than for text-like inputs
   in this "focus moved by script, not the direct target of the pointer
   event" case — same underlying mechanism, different outcome per control
@@ -337,6 +385,80 @@ and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
   realistically either — this was verified the same way the Safari
   Tab-stop caveat above was, by checking in an actual browser (Chrome, via
   browser automation) rather than through the test suite.
+- **Per-field error announcement final design: `aria-live="polite"` and
+  `aria-describedby={errorId}` are both hardcoded, unconditional, on
+  every field's error `<span>`/input — no interaction-tracking, no
+  `hasAttemptedSubmit` branching, no `aria-hidden` at all.** Getting here
+  took several rounds of real VoiceOver-on-Safari testing that each
+  overturned the previous "should work per spec" assumption, worth
+  recording so the same over-engineering doesn't get reintroduced later
+  by someone reasoning from first principles instead of from what was
+  actually observed:
+  1. Originally `aria-describedby` was unconditional but there was no
+     live region at all — leaving a field never announced its new error
+     unless the user manually refocused it, since `aria-describedby` is
+     only read on focus, and validation runs on blur, after focus has
+     already moved on.
+  2. Added unconditional `aria-live="polite"`. This made simple
+     arrow-key/quick-nav navigation through the form read "X is
+     required" for every blank field as the user passed over it, before
+     they'd had any chance to fill anything in — confirmed by testing,
+     not assumed.
+  3. Gated `aria-live`/`aria-hidden`/`aria-describedby` all behind a
+     multi-part `hasInteracted`/`hasAttemptedSubmit` condition
+     (`announceErrors`), requiring a whole second piece of context/reducer
+     state (`interacted`, parallel to `touched`, with its own `INTERACT`
+     action and `interact()` context method) to track whether the user
+     had actually typed into a field, not just blurred it. This
+     correctly silenced step 2's spam, but went too far: landing directly
+     on an already-invalid field (e.g. via quick-nav, or after a failed
+     submit) now only announced generic "invalid data" via `aria-invalid`
+     instead of the specific reason, since `aria-describedby` was empty
+     until the user had personally interacted with that exact field. On
+     top of that, `aria-hidden`-gating the span alone didn't even fully
+     solve step 2 on its own — WebKit/VoiceOver turned out to proactively
+     announce a focused-or-just-blurred input's _computed
+     `aria-describedby` text_ when it changes, independent of the
+     referenced node's own hidden state (a real, spec-defined exemption:
+     accessible name/description computation only checks hidden state
+     while recursing through a target's content, not for the
+     directly-referenced element itself) — so `aria-describedby` itself
+     had to be gated too, not just `aria-hidden`.
+  4. Reconsidered from scratch: is the "don't spam an untouched field's
+     error" goal from step 2 actually correct, or was it solving the
+     wrong problem? A sighted user tabbing through already sees every
+     blank required field's red text the instant they leave it, touched
+     or not — that's never been treated as a problem. The "spam" was
+     really just that information being _unfamiliar_ when read aloud
+     during a first exploratory pass, not the information being wrong.
+     Decided the touched-gated content itself (already existing,
+     unrelated to any of this — see `displayedErrors`) was the only
+     gate actually needed: an empty `<span>` has nothing for `aria-live`
+     to announce or `aria-describedby` to expose, so hardcoding both
+     attributes on _every_ field is safe as long as the underlying text
+     stays touched-gated.
+  5. Tried adding back a static (not state-dependent) `aria-hidden={true}`
+     on the span, reasoning it would stop VoiceOver's Read-All mode from
+     also reading the span as its own separate stop (a genuine, confirmed,
+     minor duplicate-announcement — "SSN is required" spoken twice in a
+     row — that only happens in Read-All, not in ordinary quick-nav, since
+     quick-nav skips non-interactive plain-text elements that Read-All
+     still visits). **This broke the primary feature entirely** — a
+     permanently `aria-hidden` element cannot participate in live-region
+     announcements at all, so blurring a field silently stopped announcing
+     anything, confirmed by testing. Removed `aria-hidden` entirely rather
+     than keep chasing it: the Read-All double-read is a minor,
+     accepted cost (it only affects a whole-page skim mode, not the
+     actual field-by-field navigation someone uses to fill out the form),
+     nowhere near as bad as losing the core "hear it as you leave the
+     field" behavior.
+     `touched`/`hasInteracted`/`announceErrors`/`interact()`/the `interacted`
+     context set/the `INTERACT` reducer action were all removed once step 5
+     landed — none of them have any remaining purpose now that every field's
+     three relevant ARIA attributes are static. `aria-live` stays
+     `"polite"`, not `role="alert"` (`aria-live="assertive"`) — a single
+     field's blur error still shouldn't interrupt the way `ErrorSummary`'s
+     `role="alert"` does after a failed submit (see below).
 - **A field's total height stays constant whether or not its error is
   shown, so an error appearing on one field never shifts every field below
   it.** Each field is now wrapped in a `position: relative` container
@@ -401,10 +523,11 @@ and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
     conditionally, directly in the render body. React bails out and
     re-renders immediately with the update before anything commits to the
     DOM, so it costs one extra render pass, not an extra paint.
-- **Focus moves to the first invalid field on a failed submit** — see
-  `State management` below for how `data-invalid` and `validateForSubmit`
-  make that possible, and the `ErrorSummary` bullets in that same section
-  for how the summary complements this without replacing it.
+- **Focus moves to the error summary, not the first invalid field, on a
+  failed submit** — see `State management` below for how
+  `validateForSubmit` and `focusErrorSummary` make that possible, and the
+  `ErrorSummary` bullets in that same section for why this replaced the
+  original first-invalid-field-focus design.
 - **`CurrencyInput`'s `type="text"` + `inputMode="decimal"` (instead of
   `type="number"`) changes its accessibility-tree role from `spinbutton` to
   `textbox`** — the tradeoff for being able to display "$5,000.00" at all,
@@ -413,8 +536,11 @@ and the error summary. Actual screen reader (VoiceOver/NVDA) and automated
   numeric-friendly virtual keyboard on mobile despite the underlying
   `type="text"`. See the `CurrencyInput` bullets in `State management` for
   the rest of the reasoning.
-- **Not yet addressed, tracked for the next pass**: actual screen reader
-  (VoiceOver/NVDA) and automated (axe-core/Lighthouse) testing.
+- **Screen reader (VoiceOver on macOS Safari) and automated (Lighthouse,
+  100/100) testing are both done** — see the intro to this section for
+  details and the distinction between what each actually covers. NVDA
+  (Windows) was not tested, since development happened entirely on macOS;
+  noted as an open gap rather than assumed equivalent to VoiceOver.
 
 ## State management
 
@@ -580,8 +706,7 @@ fafsa-application-visibility.ts`) return true when `maritalStatus ===
   as real entered data rather than being coalesced away. Both predicates
   are exported, plain functions (not defined inline in JSX) specifically
   so they're unit-testable without rendering — `.test.ts`, no DOM — the
-  same reasoning behind pulling `focusFirstInvalidField` into its own
-  module.
+  same reasoning behind pulling `focusErrorSummary` into its own module.
 - **Submit is one more context method (`validateForSubmit`), not a
   parallel validation path.** It runs the strict schema against the
   current `app` and returns the parse result directly, so the caller
@@ -618,58 +743,62 @@ fafsa-application-visibility.ts`) return true when `maritalStatus ===
   place in this codebase that reaches for it. Every other `dispatch` call
   can afford to let React batch and re-render on its own schedule, but
   `validateForSubmit`'s caller needs to immediately query the DOM
-  afterward for the first now-invalid field and focus it — which only
-  works if the DOM has actually been updated with the new `data-invalid`
-  attributes by the time `validateForSubmit()` returns, not on React's own
-  timing. This is React's own documented use case for `flushSync`
-  ("immediately read something from the DOM, like scroll into view or
-  focus an element" after a state update) — not a workaround, the
-  textbook scenario.
-- **`data-invalid`, not `aria-invalid`, is what the focus-jump queries
-  for.** Every field component already sets `aria-invalid` for assistive
-  tech, but `RadioGroup`'s individual radios deliberately don't (see
-  `Accessibility approach` — it isn't a supported property on
-  `role="radio"`), so a selector keyed on `aria-invalid="true"` would
-  silently skip an invalid radio group. `data-invalid` is a plain,
-  ARIA-unconstrained attribute every field type sets identically
-  (`Text`/`Number`/`Date`/`SelectInput` on their one input,
-  `RadioGroup` only on its _first_ option — an error there means nothing
-  is selected, since picking any option resolves it immediately via
-  `onChange`, so the first option is the sensible place to land focus),
-  omitted entirely rather than set to `"false"` so
-  `document.querySelector('[data-invalid="true"]')` unambiguously finds
-  the first genuinely-invalid control in DOM order.
-- **The `<form>` has `noValidate`.** A real bug, caught in manual testing:
-  with two fields invalid at once — a too-young date of birth and a
-  negative student income — submitting focused student income instead of
-  date of birth, even though date of birth comes first in the form.
-  Cause: `NumberInput` sets a native `min` attribute (a UX hint only — see
-  `field-props.ts`), and _having_ one on any field is enough to turn on
-  the browser's own native constraint validation for the whole form. A
-  negative student income violates that native `min`, and the browser's
-  own behavior on a native-invalid submit attempt is to block the
-  `submit` event entirely — React's `onSubmit` (and everything inside it:
-  `attemptSubmit`, `validateForSubmit`, `focusFirstInvalidField`) never
-  ran at all — and instead focus whatever _it_ considers the first
-  invalid field by its own native rules. Date of birth has no native
-  attribute that can express "student must be at least 14" (that's a
-  business rule, not an HTML constraint), so natively it looked
-  completely valid, and native validation focused student income instead
-  — skipping right past the field that should have won by DOM order.
-  `noValidate` disables that native interception so the schema (and
-  `focusFirstInvalidField`'s DOM-order search) is the _only_ thing
-  deciding what counts as invalid and where focus goes, which was already
-  the intent — `min` was only ever meant to be a soft UX nicety (arrow-key
-  stepping floor), and `noValidate` is what actually keeps it from being
-  more than that.
+  afterward for the now-rendered `ErrorSummary` and focus it — which only
+  works if the DOM has actually been updated (`ErrorSummary` mounted, its
+  `data-error-summary` attribute present) by the time
+  `validateForSubmit()` returns, not on React's own timing. This is
+  React's own documented use case for `flushSync` ("immediately read
+  something from the DOM, like scroll into view or focus an element"
+  after a state update) — not a workaround, the textbook scenario. (This
+  used to matter for a different DOM target — the first `data-invalid`
+  field — before focus moved to the summary instead; see the
+  `ErrorSummary` bullets further down. The underlying reason `flushSync`
+  is needed at all hasn't changed, only what gets queried afterward.)
+- **`data-invalid` no longer exists** — it was the query-hook attribute
+  `focusFirstInvalidField()` used to find "whichever field is first, in
+  DOM order, that's currently invalid." Once focus started going to
+  `ErrorSummary` on submit failure instead of a specific field (see the
+  `ErrorSummary` bullets below), that utility and the attribute it
+  queried for had no remaining purpose and were deleted outright rather
+  than left as unused dead code — every field component's `aria-invalid`
+  (kept, still needed for assistive tech) already communicated the same
+  "is this field currently invalid" fact on its own.
+- **The `<form>` has no `onSubmit` at all, and `SubmitButton` is
+  `type="button"`, not `type="submit"` — the form has no submit-type
+  control anywhere, so pressing Enter in a field can never submit it.**
+  This replaced an earlier `<form onSubmit>` + `noValidate` design, kept
+  here for context since it explains a real bug that's now structurally
+  impossible rather than just avoided: with two fields invalid at once —
+  a too-young date of birth and a negative student income — submitting
+  used to focus student income instead of date of birth, even though date
+  of birth comes first in the form. Cause: `NumberInput` sets a native
+  `min` attribute (a UX hint only — see `field-props.ts`), and _having_
+  one on any field turns on the browser's own native constraint
+  validation for the whole form; a native-invalid submit attempt blocks
+  the `submit` event entirely before React's `onSubmit` ever runs, and
+  the browser focuses whatever _it_ considers the first invalid field by
+  its own native rules — date of birth has no native attribute that can
+  express "student must be at least 14" (a business rule, not an HTML
+  constraint), so it looked natively valid and got skipped. `noValidate`
+  fixed that by disabling native interception. Once submission moved to a
+  plain button click instead (specifically so Enter-to-submit could be
+  disabled — a later, separate requirement), there was no longer any
+  native submission event for the browser to intercept in the first
+  place, so the whole native-constraint-validation class of bug — and
+  `noValidate`'s reason for existing — went away on its own.
+  `fafsa-application.test.tsx` still has a test confirming both kinds of
+  field (with and without a native HTML constraint) correctly show up in
+  the error summary, though it's no longer guarding against the specific
+  hijacking bug, since that's no longer reachable by construction.
 - **`useSubmitFafsaApplication`** (`src/hooks/use-submit-fafsa-application.ts`)
-  owns submit _logic_, not DOM/focus: its `attemptSubmit(event)` calls
-  `validateForSubmit()` and returns `false` on failure — no simulated
-  request is made (the assignment's "prevent submission if there are
-  validation errors" is enforced by simply never reaching that code) — or,
-  on success, logs the validated, schema-transformed payload (trimmed
-  strings, uppercased state code — the actual parsed data, not the raw
-  draft state, "so it can be verified"), waits one second (`await new
+  owns submit _logic_, not DOM/focus: its `attemptSubmit()` (no
+  arguments — see above) calls `validateForSubmit()` and returns `false`
+  on failure — no simulated request is made (the assignment's "prevent
+  submission if there are validation errors" is enforced by simply never
+  reaching that code) — or, on success, logs the validated,
+  schema-transformed payload (trimmed strings, uppercased state code —
+  the actual parsed data, not the raw draft state, "so it can be
+  verified"), waits one second (`await new
 Promise(resolve => setTimeout(resolve, 1000))`, standing in for a real
   API call), reports success, and returns `true`. Status
   (`idle`/`submitting`/`success`) is local `useState` in the hook, not
@@ -680,22 +809,24 @@ Promise(resolve => setTimeout(resolve, 1000))`, standing in for a real
 - **Focus management on a failed submit belongs to `fafsa-application.tsx`,
   not the hook.** `FafsaApplicationForm`'s own `handleSubmit` wraps
   `attemptSubmit`: `await`s it, and if it returned `false`, calls
-  `focusFirstInvalidField()` (`src/utils/focus-first-invalid-field.ts` — a
-  tiny, framework-free `document.querySelector('[data-invalid="true"]')
-?.focus()`). The reasoning: "where should focus land when validation
-  fails" is a property of _this specific form's rendered layout_ — a
-  concern of the component that actually renders the DOM — not of a hook
-  whose job is deciding success/failure and running the (simulated) API
-  call. A different form built on the same hook might reasonably want
-  different failure UX (an error banner instead of a focus jump, say)
-  without needing to touch `useSubmitFafsaApplication` at all. Splitting
-  the DOM logic into its own tiny utility (rather than inlining the
-  `querySelector` call in the component) also makes its "nothing matched"
-  branch trivially unit-testable in isolation
-  (`focus-first-invalid-field.test.ts`) — that branch can't actually be
-  triggered through the real form (a failed `validateForSubmit` always
-  means _something_ is marked `data-invalid`), so it needs a fixture built
-  by hand rather than a full-form scenario. One genuine subtlety this
+  `focusErrorSummary()` (`src/utils/focus-error-summary.ts` — a tiny,
+  framework-free `document.querySelector('[data-error-summary]')
+?.focus()`; see the `ErrorSummary` bullets below for why it targets the
+  summary rather than a specific field). The reasoning: "where should
+  focus land when validation fails" is a property of _this specific
+  form's rendered layout_ — a concern of the component that actually
+  renders the DOM — not of a hook whose job is deciding success/failure
+  and running the (simulated) API call. A different form built on the
+  same hook might reasonably want different failure UX (an error banner
+  instead of a focus jump, say) without needing to touch
+  `useSubmitFafsaApplication` at all. Splitting the DOM logic into its
+  own tiny utility (rather than inlining the `querySelector` call in the
+  component) also makes its "nothing matched" branch trivially
+  unit-testable in isolation (`focus-error-summary.test.ts`) — that
+  branch can't actually be triggered through the real form (a failed
+  `validateForSubmit` always means `ErrorSummary` renders), so it needs a
+  fixture built by hand rather than a full-form scenario. One genuine
+  subtlety this
   split surfaced: `handleSubmit` is `async` and `await`s `attemptSubmit`
   before deciding whether to focus — `await` always defers its
   continuation to a microtask _even when the awaited value is already
@@ -704,10 +835,17 @@ Promise(resolve => setTimeout(resolve, 1000))`, standing in for a real
   `document.activeElement` after a simulated click have to account for
   that (wrap the click in `await act(async () => { ... })`, not just fire
   it and assert immediately) — see `fafsa-application.test.tsx`.
-- **`SubmitButton` is purely presentational** — it receives `status` as a
-  prop and renders a `<button type="submit">` (disabled while submitting)
-  plus a success message, both driven by that one value; it has no
-  `useFafsaAppContext` call of its own. The success message region is
+- **`SubmitButton` is purely presentational** — it receives `status` and
+  `onClick` as props and renders a `<button type="button">` (disabled
+  while submitting) wired to that `onClick`, plus a success message, both
+  driven by `status`; it has no `useFafsaAppContext` call of its own.
+  `type="button"`, not `type="submit"`, and an explicit `onClick` rather
+  than relying on a `<form onSubmit>` — deliberately so this is the
+  _only_ way to trigger a submission; with no submit-type control
+  anywhere in the form, pressing Enter in any field can't submit it (see
+  the `noValidate`/native-constraint-validation bullet above for the
+  history of why the form used to rely on `onSubmit` at all, and the bug
+  that shape had). The success message region is
   `role="status"`/`aria-live="polite"` and, like `ShowWhen`'s announcement
   region, always rendered (never conditionally mounted) so the live
   region exists in the DOM before its text changes — the same
@@ -764,29 +902,56 @@ currency: 'USD' }).format(...)` — same uncontrolled-input, direct-
   what's displayed and what the app considers true. The fix is one extra
   line in that branch (`event.target.value = ''`), so the field's display
   and its validation state agree once it's actually been blurred.
-- **`ErrorSummary` is additive, not a replacement for the existing
-  focus-first-invalid-field behavior.** The common WCAG/GOV.UK "error
-  summary" pattern moves focus to the summary itself on a failed submit, so
-  a screen reader user hears "N problems" before landing on any specific
-  field. This app already has a different, explicitly-confirmed behavior
-  from an earlier bug fix (the `noValidate` bullet above): focus moves
-  directly to the first invalid field in DOM order — confirmed as the
-  actual expected behavior during this project's own testing, not just a
-  convention chosen in the abstract. Rather than override that with the
-  summary-first pattern, `ErrorSummary` is deliberately a secondary,
-  non-focus-stealing artifact: it renders only once `hasAttemptedSubmit` is
-  true and at least one touched field still has an error, is announced via
-  `role="alert"` (chosen over the persistent `aria-live="polite"` pattern
-  `ShowWhen`/`SubmitButton` use, since the summary is a genuinely one-shot,
-  freshly-mounted event rather than a region that already exists and gets
-  repopulated), and lists every problem as an individually clickable entry
-  — but never receives focus automatically itself. A screen reader user
-  still gets taken straight to the first problem exactly as before, and can
-  additionally reach the summary and click (or Tab to) any entry to jump to
-  a different field. The tradeoff is explicit: this deviates from the more
-  common "focus the summary" pattern in favor of the behavior already
-  confirmed correct for this specific app, rather than treating the summary
-  as an oversight needing correction.
+- **`ErrorSummary` now receives focus itself on a failed submit — the
+  common WCAG/GOV.UG "focus the summary" pattern, not the app's original
+  design.** This reverses an earlier, deliberate decision (see the
+  original reasoning preserved below) to instead focus the first invalid
+  field directly in DOM order. That original choice was reconsidered
+  after a run of real-VoiceOver-testing rounds (see `Accessibility
+approach`) spent getting individual per-field `aria-live`/
+  `aria-describedby` announcements to behave correctly across
+  focus/blur/submit — landing on a single field at a time meant every one
+  of those had to be independently bulletproof against real
+  WebKit/VoiceOver quirks. Focusing one already-`role="alert"` container
+  that reliably announces itself, lists every problem up front, and lets
+  the user choose where to go next via `focusField` is a sturdier,
+  better-precedented answer to the same problem (this is literally how
+  GOV.UK's Design System does it), even though it costs a keyboard/screen
+  reader user one extra step (summary → entry → field) versus landing
+  directly in the first broken field. `focusErrorSummary()`
+  (`src/utils/focus-error-summary.ts` — a tiny, framework-free
+  `document.querySelector('[data-error-summary]')?.focus()`, same shape
+  as the `focusFirstInvalidField()` it replaced) is what
+  `fafsa-application.tsx`'s `handleSubmit` calls on failure now.
+  `ErrorSummary`'s outer `<div>` gained `tabIndex={-1}` (programmatically
+  focusable, not a regular Tab stop) and `data-error-summary` (the query
+  hook, same convention as `data-field`). `role="alert"` was left in
+  place rather than removed even though the container is now always
+  explicitly focused too — there's a real, known risk of the two
+  mechanisms (a role="alert" region's own mount-time announcement, and a
+  screen reader's read-out of whatever just received focus) doubling up
+  in some AT/browser combinations, which is worth specifically checking
+  for the next time this is verified with VoiceOver, but wasn't
+  confirmed as an actual problem in this app before locking in the
+  simpler, more conservative diff (keep what already worked, add the
+  focus move on top) over speculatively removing something without
+  evidence it needed to go.
+- **Original reasoning for the design this replaced, preserved for
+  context on why it wasn't simply an oversight:** the common WCAG/GOV.UK
+  pattern moves
+  focus to the summary itself so a screen reader user hears "N problems"
+  before landing on any specific field. This app's first design
+  instead kept `ErrorSummary` a secondary, non-focus-stealing artifact —
+  rendering once `hasAttemptedSubmit` is true and at least one touched
+  field still has an error, announced via `role="alert"`, listing every
+  problem as an individually clickable entry, but never taking focus
+  itself — because direct-to-first-invalid-field had already been
+  confirmed as this project's own expected behavior via an earlier bug
+  fix (the `noValidate` bullet above), not chosen as an abstract
+  convention. That reasoning wasn't wrong on its own terms; it was
+  superseded by what real accessibility testing surfaced once the app
+  had enough per-field ARIA complexity for the summary-first pattern's
+  robustness advantage to actually matter.
 - **Visibility is gated on `hasAttemptedSubmit`**, exposed through context
   specifically for this. Before a submit is attempted, per-field errors on
   blur are feedback enough — a summary appearing the moment a single field
@@ -809,20 +974,19 @@ currency: 'USD' }).format(...)` — same uncontrolled-input, direct-
   than scattered across the components that render it, for the same
   reason: a copy change or a future localization pass has one place to
   look, not a grep across every component.
-- **`focusField(keypath)` (`src/utils/focus-field.ts`) is a new, parallel
-  utility to `focusFirstInvalidField`, not a generalization of it** —
-  `focusFirstInvalidField` finds whichever field is first, in DOM order,
-  that's currently `data-invalid`; `focusField` jumps to one _specific_,
-  named field regardless of its current validity, via a new
-  `data-field={keypath}` attribute every field component now also sets
-  (alongside its existing `data-invalid` boolean flag) unconditionally, not
-  just while invalid. `RadioGroup` sets both attributes only on its first
-  option, for the same reason described in the `data-invalid` bullet above
-  — an error/jump-target for a radio group naturally lands on its first
-  option. Each `ErrorSummary` entry's `onClick` calls
-  `focusField(entry.keypath)`, and is a `type="button"` (not the default
-  `type="submit"`) since it lives inside the `<form>` and would otherwise
-  trigger a submit on click.
+- **`focusField(keypath)` (`src/utils/focus-field.ts`) jumps to one
+  _specific_, named field regardless of its current validity**, via a
+  `data-field={keypath}` attribute every field component sets
+  unconditionally, not just while invalid. `RadioGroup` sets it only on
+  its first option — a jump-target for a radio group naturally lands
+  there, since selecting any option resolves the group as a whole. Each
+  `ErrorSummary` entry's `onClick` calls `focusField(entry.keypath)`, and
+  is a `type="button"` (not the default `type="submit"`) since it lives
+  inside the `<form>` and would otherwise trigger a submit on click. (This
+  used to sit alongside a parallel `focusFirstInvalidField`/`data-invalid`
+  mechanism for "find whichever field is first, in DOM order, that's
+  currently invalid" — since removed now that submit failure focuses
+  `ErrorSummary` instead of a specific field; see the bullets above.)
 - **Entries are listed in schema/error-object order, not DOM/visual
   order** — a deliberate simplification, not an oversight. The two orders
   genuinely differ (e.g. `stateOfResidence` is declared last in the schema
@@ -951,30 +1115,27 @@ hidden"` after the gating field actually changes in each direction.
   simulated request at all and leaves `status` at `'idle'`; a valid one
   disables the button, logs the transformed payload, and — after
   advancing the fake timer — re-enables the button and shows the success
-  message. Notably, this file does _not_ assert on focus at all anymore —
-  that's no longer this hook's concern. `fafsa-application.test.tsx`
-  covers what moved to the component: submitting the real, full form
-  empty moves focus to the actual first field in the rendered DOM
-  (`studentInfo.firstName`); a second test fills out every one of the
-  ~14 real fields and submits, confirming nothing gets refocused and the
-  success path completes end to end — this is also the one test in the
-  suite that exercises the whole rendered form as a real user would, not
-  through a minimal harness; a third test is the concrete regression
-  guard for the `noValidate` bug in `State management` — fills the whole
-  form validly except for an out-of-native-constraint date of birth (too
-  young) _and_ an in-native-constraint negative student income, and
-  confirms focus lands on date of birth specifically, since it comes
-  first in the form (this test would have silently passed against the
-  wrong field, or failed with focus stuck on `<body>`, before
-  `noValidate` was added — the bug was actually found in manual browser
-  testing first, then reproduced here by checking whether the native
-  `submit` event even reached React's handler at all). `focus-first-invalid-field.test.ts` covers
-  the extracted DOM utility directly: focuses the first of several
-  `data-invalid="true"` elements in document order, and is a no-op when
-  none exist — the "nothing invalid" branch that isn't reachable through
-  the real form at all (a failed `validateForSubmit` always means
-  _something_ is marked invalid), so it's tested against a hand-built
-  fixture instead.
+  message. Notably, this file does _not_ assert on focus at all — that's
+  no longer this hook's concern. `fafsa-application.test.tsx` covers what
+  moved to the component: submitting the real, full form empty moves
+  focus to `ErrorSummary`, and clicking one of its entries jumps to and
+  correctly describes that specific field; a second test fills out every
+  one of the ~14 real fields and submits, confirming nothing gets
+  refocused and the success path completes end to end — this is also the
+  one test in the suite that exercises the whole rendered form as a real
+  user would, not through a minimal harness; a third test fills the whole
+  form validly except for a date of birth that's too young (no native
+  HTML constraint can express that) _and_ a household count below the
+  native `min` on `NumberInput`, and confirms both show up correctly in
+  the summary — see the `noValidate`/`SubmitButton` bullets above for why
+  this no longer guards against an actual hijacking bug, just confirms
+  the "native constraint or not" distinction doesn't affect what surfaces.
+  `focus-error-summary.test.ts` covers the extracted DOM utility directly:
+  focuses the `[data-error-summary]` element when present, and is a no-op
+  when it isn't — the "summary not rendered" branch that isn't reachable
+  through the real form at all (a failed `validateForSubmit` always means
+  `ErrorSummary` renders), so it's tested against a hand-built fixture
+  instead.
 - **`shouldShowSpouseSection`/`shouldShowParentIncomeSection` are unit
   tested directly** (`fafsa-application-visibility.test.ts`, plain
   functions against a `FafsaApplicationDraft` object, no rendering) —
@@ -1029,9 +1190,8 @@ hidden"` after the gating field actually changes in each direction.
   non-first entry (last name) moves focus there, and its valid-submission
   test asserts no summary renders when there's nothing wrong.
 - **`focusField` is tested directly** (`focus-field.test.ts`), mirroring
-  `focus-first-invalid-field.test.ts`: focuses the element whose
-  `data-field` matches a given keypath, and is a no-op when nothing
-  matches.
+  `focus-error-summary.test.ts`: focuses the element whose `data-field`
+  matches a given keypath, and is a no-op when nothing matches.
 - **`errorSummaryHeading` is tested directly** (`error-summary-messages.test.ts`),
   the same way `fieldLabel`/`ERROR_MESSAGES` are: singular wording for
   exactly one problem, plural wording for more than one.
@@ -1061,3 +1221,13 @@ hidden"` after the gating field actually changes in each direction.
 30min - Currency formatting for Student/Parent Income (CurrencyInput, focus/blur value swap) and error summary, bug fixes
 5min - Bug fix: currency letter handling reworked to clear on blur, not on change
 5min - Bug fix: no visible focus ring on a radio group reached via the error summary (:focus-visible heuristic)
+15min - Bug fix: per-field blur errors not announced by VoiceOver (aria-live="polite" on error spans)
+15min - Bug fix: that aria-live change spammed errors while navigating with VoiceOver; gated it behind actual field interaction, not just blur
+15min - Refactor: moved the local per-component hasInteracted state into context/reducer as a second set (interacted) parallel to touched
+15min - Bug fix: VoiceOver read an untouched field's error via ordinary arrow-key navigation, not just via aria-live; hid the error span from the accessibility tree until interacted (aria-hidden)
+15min - Bug fix: aria-hidden alone didn't stop VoiceOver announcing the error on blur (WebKit announces aria-describedby text changes independent of the referenced node's hidden state); made aria-describedby itself conditional, added announceErrors to also cover the post-submit case
+15min - Design change: focus the error summary on a failed submit (GOV.UK pattern) instead of the first invalid field; removed the now-unused focusFirstInvalidField/data-invalid mechanism entirely
+5min - Cleanup: removed touched/hasInteracted from UseFieldResult, no longer read by any component
+15min - Design change (final): reconsidered whether per-field blur announcements were ever really "spam" rather than correct info; simplified aria-live/aria-describedby to unconditional static attributes, confirmed via VoiceOver testing (including a Read-All-only double-read, accepted as a minor cost), removed interact/hasInteracted/announceErrors/the interacted context state entirely
+5min - Bug fix: SubmitButton changed to type="button" + onClick so Enter in a field no longer submits the form; fixed the resulting build breakage (onClick now required), dropped the now-pointless event param from attemptSubmit/handleSubmit, removed the moot noValidate/form onSubmit, rewrote the regression test whose premise (native validation hijacking) is no longer reachable
+5min - Documentation: Accessibility testing (Lighthouse 100/100) recorded a Chrome-only VoiceOver bug found testing DateInput (native date-input value announced as a nonsensical percentage) as a known, unfixed platform limitation, not an app bug

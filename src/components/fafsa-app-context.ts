@@ -46,9 +46,9 @@ export interface FafsaAppContextValue {
    * error as touched and replaces `errors` with the strict schema's error
    * set (see the note on `VALIDATE_FOR_SUBMIT` in `fafsa-app-reducer.ts`)
    * — applied synchronously (via `flushSync`, see `fafsa-app-provider.tsx`)
-   * so the DOM's `data-invalid` attributes are already up to date by the
-   * time this returns, letting the caller immediately query for and focus
-   * the first invalid field.
+   * so `ErrorSummary` has already rendered (and is already in the DOM) by
+   * the time this returns, letting the caller immediately query for and
+   * focus it.
    */
   validateForSubmit: () => ParseFafsaApplicationResult;
 }
