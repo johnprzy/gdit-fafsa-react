@@ -8,7 +8,7 @@ export const NumberInput: React.FunctionComponent<NumberInputProps> = ({
   placeholder,
   min,
 }) => {
-  const { value, displayedErrors, commit } = useField(keypath);
+  const { value, displayedErrors, required, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
   const isInvalid = displayedErrors.length > 0;
 
@@ -25,6 +25,7 @@ export const NumberInput: React.FunctionComponent<NumberInputProps> = ({
   return (
     <div className={styles.field}>
       <label htmlFor={keypath}>{label}</label>
+      {required && <span className={styles.requiredHint} aria-hidden={true}>Required</span>}
       <input
         id={keypath}
         className={styles.input}
@@ -32,6 +33,7 @@ export const NumberInput: React.FunctionComponent<NumberInputProps> = ({
         placeholder={placeholder}
         min={min}
         aria-invalid={isInvalid}
+        aria-required={required}
         aria-describedby={errorId}
         // See the comment on data-field in text-input.tsx.
         data-field={keypath}

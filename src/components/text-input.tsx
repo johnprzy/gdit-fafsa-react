@@ -7,7 +7,7 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
   label,
   placeholder,
 }) => {
-  const { value, displayedErrors, commit } = useField(keypath);
+  const { value, displayedErrors, required, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
   const isInvalid = displayedErrors.length > 0;
 
@@ -20,12 +20,14 @@ export const TextInput: React.FunctionComponent<TextInputProps> = ({
   return (
     <div className={styles.field}>
       <label htmlFor={keypath}>{label}</label>
+      {required && <span className={styles.requiredHint} aria-hidden={true}>Required</span>}
       <input
         id={keypath}
         className={styles.input}
         type="text"
         placeholder={placeholder}
         aria-invalid={isInvalid}
+        aria-required={required}
         aria-describedby={errorId}
         // Plain data attribute (not ARIA) — a query hook so ErrorSummary's
         // entries can jump straight to the field an error belongs to (see

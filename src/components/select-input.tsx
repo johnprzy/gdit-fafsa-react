@@ -8,7 +8,7 @@ export function SelectInput<V extends string>({
   placeholder,
   options,
 }: SelectInputProps<V>) {
-  const { value, displayedErrors, commit } = useField(keypath);
+  const { value, displayedErrors, required, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
   const isInvalid = displayedErrors.length > 0;
 
@@ -22,12 +22,14 @@ export function SelectInput<V extends string>({
   return (
     <div className={styles.field}>
       <label htmlFor={keypath}>{label}</label>
+      {required && <span className={styles.requiredHint} aria-hidden={true}>Required</span>}
       <select
         id={keypath}
         className={styles.input}
         defaultValue={value ?? ''}
         onBlur={handleBlur}
         aria-invalid={isInvalid}
+        aria-required={required}
         aria-describedby={errorId}
         // See the comment on data-field in text-input.tsx.
         data-field={keypath}

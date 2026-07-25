@@ -7,7 +7,7 @@ export function RadioGroup<V extends string>({
   legend,
   options,
 }: RadioGroupProps<V>) {
-  const { value, displayedErrors, commit } = useField(keypath);
+  const { value, displayedErrors, required, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
 
   const handleBlur = () => {
@@ -23,10 +23,26 @@ export function RadioGroup<V extends string>({
 
   return (
     // aria-describedby repeats on every option (no single element for a
-    // group to hang it on). No aria-invalid — unsupported on role="radio",
-    // so validity is communicated by the description text alone.
-    <fieldset className={styles.field} onBlur={handleBlur}>
-      <legend>{legend}</legend>
+    // group to hang it on). No aria-invalid — unsupported on both
+    // role="radio" and role="radiogroup", so validity is communicated by
+    // the description text alone. role="radiogroup" (overriding the
+    // <fieldset> default of "group") is what makes aria-required
+    // meaningful here — aria-required isn't a supported property of
+    // role="radio" on the individual options, only of the group as a whole.
+    <fieldset
+      className={styles.field}
+      role="radiogroup"
+      aria-required={required}
+      onBlur={handleBlur}
+    >
+      <legend>
+        {legend}
+        {required && (
+          <span className={styles.requiredHint} aria-hidden={true}>
+            Required
+          </span>
+        )}
+      </legend>
       {options.map((option, index) => {
         const optionId = `${keypath}-${option.value}`;
         return (

@@ -80,4 +80,31 @@ describe('useField', () => {
       'useField must be used within a FafsaAppProvider',
     );
   });
+
+  it('required is true for an unconditionally-required field regardless of other form data', () => {
+    const { result } = renderHook(
+      () => useField('studentInfo.firstName'),
+      { wrapper },
+    );
+
+    expect(result.current.required).toBe(true);
+  });
+
+  it('required is false for a conditionally-required field until its gating condition is met', () => {
+    const { result } = renderHook(
+      () => ({
+        marital: useField('maritalStatus'),
+        spouseFirstName: useField('spouse.firstName'),
+      }),
+      { wrapper },
+    );
+
+    expect(result.current.spouseFirstName.required).toBe(false);
+
+    act(() => {
+      result.current.marital.commit('married');
+    });
+
+    expect(result.current.spouseFirstName.required).toBe(true);
+  });
 });

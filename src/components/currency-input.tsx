@@ -29,7 +29,7 @@ export const CurrencyInput: React.FunctionComponent<CurrencyInputProps> = ({
   label,
   placeholder,
 }) => {
-  const { value, displayedErrors, commit } = useField(keypath);
+  const { value, displayedErrors, required, commit } = useField(keypath);
   const errorId = `${keypath}-error`;
   const isInvalid = displayedErrors.length > 0;
 
@@ -63,6 +63,7 @@ export const CurrencyInput: React.FunctionComponent<CurrencyInputProps> = ({
   return (
     <div className={styles.field}>
       <label htmlFor={keypath}>{label}</label>
+      {required && <span className={styles.requiredHint} aria-hidden={true}>Required</span>}
       <input
         id={keypath}
         className={styles.input}
@@ -70,6 +71,7 @@ export const CurrencyInput: React.FunctionComponent<CurrencyInputProps> = ({
         inputMode="decimal"
         placeholder={placeholder}
         aria-invalid={isInvalid}
+        aria-required={required}
         aria-describedby={errorId}
         // See the comment on data-field in text-input.tsx.
         data-field={keypath}

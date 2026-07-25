@@ -23,7 +23,7 @@ describe('RadioGroup', () => {
     renderMaritalStatusGroup();
 
     expect(
-      screen.getByRole('group', { name: 'Marital status' }),
+      screen.getByRole('radiogroup', { name: 'Marital status' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Single' })).not.toBeChecked();
     expect(screen.getByRole('radio', { name: 'Married' })).not.toBeChecked();
@@ -76,5 +76,21 @@ describe('RadioGroup', () => {
 
     expect(screen.getAllByLabelText('Single')).toHaveLength(1);
     expect(screen.getAllByLabelText('Married')).toHaveLength(1);
+  });
+
+  it('sets aria-required on the group (not the individual options, which role="radio" doesn\'t support) and shows a "Required" hint next to the legend, not the options', () => {
+    renderMaritalStatusGroup();
+
+    const group = screen.getByRole('radiogroup', { name: 'Marital status' });
+    expect(group).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByRole('radio', { name: 'Single' })).not.toHaveAttribute(
+      'aria-required',
+    );
+
+    const legend = group.querySelector('legend');
+    expect(legend).toHaveTextContent('Marital statusRequired');
+    // The hint is a child of the legend itself, not a sibling sitting in
+    // front of the row of radio options.
+    expect(screen.getByText('Required').parentElement).toBe(legend);
   });
 });

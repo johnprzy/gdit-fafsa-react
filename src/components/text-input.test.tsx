@@ -63,6 +63,40 @@ describe('TextInput', () => {
     expect(screen.getAllByLabelText('First name')).toHaveLength(1);
   });
 
+  it('shows a "Required" hint next to the label and sets aria-required for an unconditionally-required field', () => {
+    renderTextInput();
+    const input = screen.getByRole('textbox', { name: 'First name' });
+
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByText('Required')).toBeInTheDocument();
+  });
+
+  it('does not show a "Required" hint for a conditionally-required field whose condition is unmet, and shows it once the condition is met', async () => {
+    const user = userEvent.setup();
+    render(
+      <FafsaAppProvider>
+        <TextInput keypath="maritalStatus" label="Marital status" />
+        <TextInput keypath="spouse.firstName" label="Spouse first name" />
+      </FafsaAppProvider>,
+    );
+    const spouseFirstName = screen.getByRole('textbox', {
+      name: 'Spouse first name',
+    });
+    const spouseLabel = screen.getByText('Spouse first name');
+
+    expect(spouseFirstName).toHaveAttribute('aria-required', 'false');
+    expect(spouseLabel.nextElementSibling).toBe(spouseFirstName);
+
+    const maritalStatus = screen.getByRole('textbox', {
+      name: 'Marital status',
+    });
+    await user.type(maritalStatus, 'married');
+    await user.tab();
+
+    expect(spouseFirstName).toHaveAttribute('aria-required', 'true');
+    expect(spouseLabel.nextElementSibling).toHaveTextContent('Required');
+  });
+
   it('typing into one field and blurring another leaves the first field value unchanged (uncontrolled input)', async () => {
     const user = userEvent.setup();
     render(

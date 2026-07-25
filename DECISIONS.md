@@ -311,6 +311,49 @@ label }` pair sitting next to each `<RadioGroup>` call site that could
   caught by the inner `isBlank()` check) or `null` for number-typed fields
   (can't use `''` there without a type mismatch, but `.nullish()` already
   accepts `null` explicitly). `undefined` is reserved for "never touched."
+- **Field requiredness is exposed to the UI through a schema-introspecting
+  resolver, not a parallel hand-maintained list.**
+  `src/schemas/resolve-field-schema.ts`'s `resolveFieldSchema(keypath)` walks
+  `fafsaApplicationSchema.shape` down to the leaf named by `keypath`
+  (unwrapping `.prefault()`/`.optional()` section wrappers via `.unwrap()`
+  until it reaches a real `z.ZodObject`) and determines requiredness by
+  probing `schema.safeParse(null)` and checking whether the resulting
+  issue's `params.code` is `REQUIRED`, rather than inspecting Zod's own
+  `ZodOptional`/`ZodNullable` wrappers directly. That indirection is
+  necessary, not stylistic: every leaf schema in this codebase is
+  `.nullish()` regardless of whether the field is actually required (see
+  `required()`'s own doc comment above) — requiredness is a business rule
+  layered on top via a `superRefine`, so it can only be observed by
+  triggering that check, not read off Zod's native optionality. `null`, not
+  `undefined`, is the probe specifically because the *draft* schema wraps an
+  already-required field in a further outer `.optional()` (see the
+  draft/strict split above), which would swallow an `undefined` probe
+  before it ever reached the inner `required()` check but passes `null`
+  through unchanged.
+- **Conditionally-required fields (spouse info, parent income) needed a
+  second, dynamic check — `isFieldRequired(keypath, data)`, layered on top
+  of the same resolver — reading from a declarative table instead of
+  duplicating `crossSectionRules`'s own gating logic.** Originally
+  `crossSectionRules` was four hand-written `if` blocks, each pairing a
+  gating condition (`maritalStatus === 'married'`,
+  `dependencyStatus === 'dependent'`) with its own `ctx.addIssue(...)` call.
+  Refactored into `CONDITIONAL_REQUIREMENTS`, an exported array of
+  `{ path, fieldType, errorCode, when, getValue }` entries —
+  `crossSectionRules` now just loops over it and fires an issue when
+  `when(data)` holds and `getValue(data)` is blank, and `isFieldRequired`
+  (`resolve-field-schema.ts`) reads the exact same table's `when(data)`
+  predicate to decide whether to show a "Required" hint for a field whose
+  own schema node isn't statically required. The alternative — a second,
+  hand-written `{ 'spouse.firstName': (data) => data.maritalStatus ===
+  'married', ... }` map living next to the UI layer — would have meant every
+  future conditional rule needed to be added in two places kept in sync by
+  hand; a "Required" hint disagreeing with what actually fails on submit
+  would be a real, silent bug (a field marked "not required" that a submit
+  attempt then rejects). Verified this refactor didn't change validation
+  behavior: the existing `fafsa-application.schema.test.ts` suite (the
+  7-problems fixture, the entirely-untouched-section fixture, the
+  parentIncome/spouse conditional cases) passes unchanged against the
+  refactored `crossSectionRules`.
 - Tests: every rule has both a passing and failing case asserting on the
   resulting `FafsaErrorCode` (not just "has an error"), plus the assignment
   PDF's own "Valid Application" / "Invalid Application (Multiple Errors)"
@@ -609,6 +652,47 @@ below is treated as the more load-bearing of the two.
   details and the distinction between what each actually covers. NVDA
   (Windows) was not tested, since development happened entirely on macOS;
   noted as an open gap rather than assumed equivalent to VoiceOver.
+- **A "Required" hint is rendered next to every required field's
+  label/legend, backed by `aria-required` on the actual control — two
+  separate mechanisms for two separate audiences, not one implying the
+  other.** The visible hint
+  (`<span className={styles.requiredHint} aria-hidden={true}>Required</span>`)
+  is `aria-hidden` deliberately: a sighted user reads it directly, but a
+  screen reader already gets the same fact from `aria-required` on the
+  input/select/radiogroup itself, so leaving the hint un-hidden would risk
+  double-announcing "required" — once via the label's own accessible name
+  (if nested inside it) and again via `aria-required`'s own semantics. An
+  `aria-hidden` descendant is excluded from accessible-name computation
+  (the accname spec's own recursion rule), which is what makes it safe to
+  nest the hint inside `<label>`/`<legend>` at all without changing any
+  `getByRole(..., { name })` query across the existing test suite —
+  confirmed by running the full suite unchanged after wiring this in.
+  `resolveFieldSchema`/`isFieldRequired` (see `Validation strategy` above)
+  are what `useField`'s new `required` field is derived from (see `State
+  management` below), so the hint and `aria-required` always agree with
+  each other and with what submit would actually reject.
+- **`RadioGroup`'s "Required" hint and `aria-required` needed a different
+  fix than every other field type — caught in review, not the first pass.**
+  The first implementation skipped `aria-required` on `RadioGroup` entirely
+  (by analogy with the existing "no `aria-invalid`, unsupported on
+  `role="radio"`" reasoning just below) and placed the hint as a sibling
+  of `<legend>`, before the row of options — which put "Required" on the
+  same visual line as "Single"/"Married" instead of next to the group's own
+  label, and left screen readers with no group-level requiredness signal at
+  all. Two separate fixes, both from the same root cause: `aria-required`
+  is only a supported property of `role="radiogroup"` per the ARIA spec's
+  own support matrix — not `role="radio"` on each individual option (the
+  same restriction `aria-invalid` already runs into, see below), and not
+  the `<fieldset>`'s own implicit `role="group"` either. The `<fieldset>`
+  now explicitly overrides its default role to `role="radiogroup"` and
+  carries `aria-required={required}` itself; and the hint moved from a
+  sibling of `<legend>` to a child of it
+  (`<legend>{legend}{required && <span aria-hidden ...>Required</span>}</legend>`)
+  — safe to nest now that it's `aria-hidden` (see above) — so it now reads
+  "Marital status Required" on the legend's own line instead of floating in
+  front of the options. `radio-group.test.tsx`'s
+  `getByRole('group', ...)` query was updated to
+  `getByRole('radiogroup', ...)` to match the new explicit role.
 
 ## State management
 
@@ -748,6 +832,26 @@ FafsaApplicationDraft` prop for seeding the form with existing data —
   and its own `aria-invalid` from `displayedErrors.length > 0` — three
   one-line duplications, judged cheaper than a hook whose contract quietly
   assumes "exactly one input per field."
+- **`useField` is the one place that breaks its own "stops at value/errors,
+  leaves DOM-facing derivation to the component" rule above — deliberately,
+  for `required`.** `required: isFieldRequired(keypath, ctx.app)` is
+  computed inside the hook itself, not left for each component to derive,
+  because unlike `id`/`aria-invalid`/`errorId` (each a one-line function of
+  data the component already has locally), `isFieldRequired` needs the
+  *whole* live `app` object — a conditionally-required field's answer
+  depends on a sibling field's value, not just its own (see `Validation
+  strategy` above). Pushing that into every component would mean each one
+  reaching into context for `app` directly, duplicating the same
+  `isFieldRequired(keypath, ctx.app)` call six times over instead of once.
+  Every field component destructures `required` off `useField(keypath)`
+  alongside `value`/`displayedErrors`/`commit` and uses it for two things:
+  an `aria-required={required}` on the control, and a conditionally-rendered
+  "Required" hint next to the label/legend (see `Accessibility approach`
+  above). Because it reads live `app` state on every call, a conditionally-
+  required field's `required` updates the instant its gating field changes,
+  the same render `errors` already does — selecting "Married" flips
+  `useField('spouse.firstName').required` to `true` immediately, with no
+  separate effect or resubscription needed.
 - **Inputs are uncontrolled (`defaultValue`, not `value`).** Combined with
   the context-wide revalidation above, using a controlled `value=` prop
   would mean every keystroke-triggered-by-a-different-field's-blur
@@ -1213,7 +1317,7 @@ return;`, unindenting the rest of the test) in the two tests with a long
   re-renders every mounted field (see `State management`).
 - **`RadioGroup`/`SelectInput`/`ShowWhen` are tested the same
   accessibility-tree-first way**, plus what's specific to each: `RadioGroup`
-  — options rendered as `role="radio"` with a `role="group"` accessible
+  — options rendered as `role="radio"` with a `role="radiogroup"` accessible
   name from the legend, mutual exclusivity across a click on each option,
   and (the regression test for the bug described in `State management`)
   that tabbing through the group without selecting anything still
@@ -1228,6 +1332,27 @@ return;`, unindenting the rest of the test) in the two tests with a long
   region's own behavior — present with `aria-live="polite"` and no text
   before any toggle, and its text reads `"{label} shown"`/`"{label}
 hidden"` after the gating field actually changes in each direction.
+- **The "Required" hint/`isFieldRequired` resolver has its own dedicated
+  test file** (`src/schemas/resolve-field-schema.test.ts`): every
+  unconditionally-required field resolves `required: true` and every
+  conditionally-required one resolves `false` on its own schema node;
+  `isFieldRequired` is tested against representative `FafsaApplicationDraft`
+  fixtures for both the not-yet-gated and gated cases (`spouse.*` under
+  `single`/absent vs. `married`, `income.parentIncome` under
+  `independent`/absent vs. `dependent`). `use-field.test.tsx` adds the same
+  coverage one layer up, through `useField` and a real `FafsaAppProvider`,
+  confirming `required` flips from `false` to `true` on the same
+  `commit('married')` that already flips `spouse.firstName`'s errors — one
+  shared fixture proving both derive from the same live context state.
+  `text-input.test.tsx` adds one accessibility-tree-level test each for the
+  static and the conditional case: `aria-required` reflecting the resolved
+  value, the visible "Required" hint present/absent alongside it, and both
+  flipping together once the gating field is set. `radio-group.test.tsx`
+  adds the `RadioGroup`-specific regression coverage from the fix described
+  in `Accessibility approach` above — `aria-required` lands on the group
+  (`role="radiogroup"`) rather than an individual `role="radio"` option,
+  and the hint is a child of `<legend>`, not a sibling positioned in front
+  of the options.
 - **The submit flow is tested at four levels**, matching how the logic
   itself is layered: `fafsa-app-reducer.test.ts` covers
   `VALIDATE_FOR_SUBMIT` and `hasAttemptedSubmit` as plain functions (every
@@ -1376,3 +1501,5 @@ hidden"` after the gating field actually changes in each direction.
 5min - Bug fix (user-reported): error summary entries wrapping at 320px centered each line instead of aligning left, since browsers default <button> to text-align: center and the entry buttons had never explicitly reset it; added text-align: left to .link
 5min - Bug fix (user-reported): a per-field error long enough to wrap at 320px (e.g. SSN format error) rendered on top of the next field's label instead of just crowding it, since the error span was absolutely positioned inside a margin sized for exactly one line; moved it into normal document flow so wrapped text grows the field's real height instead of overflowing a fixed one
 5min - Cleanup: trimmed multi-paragraph code comments across ~20 files down to 1-4 lines each (~240 net lines removed), keeping the non-obvious why and dropping restated context/repeated reasoning; DECISIONS.md itself left untouched, since it's a graded deliverable, not context overhead
+40min - Feature: "Required" field hint. Added resolveFieldSchema/isFieldRequired (schema-introspecting resolver, safeParse(null) probe), refactored crossSectionRules into a declarative CONDITIONAL_REQUIREMENTS table so the hint and validation share one source of truth, wired a required field through useField into all six input components (aria-required plus a visible, aria-hidden hint), and verified in-browser (static and conditional cases) alongside new unit/component tests
+5min - Bug fix (user-reported): RadioGroup's aria-required had no valid target (role="radio" doesn't support it) and its "Required" hint rendered in front of the options instead of next to the legend; moved aria-required to an explicit role="radiogroup" on the fieldset and nested the hint inside <legend> (safe now that it's aria-hidden), updated the affected test's role query, reverified in-browser
