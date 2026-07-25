@@ -18,7 +18,26 @@
   list-style-type: none;
 }
 
+.list li {
+  // Without a list marker, adjacent entries that wrap to multiple lines
+  // (common on narrow/mobile viewports) have nothing to visually separate
+  // them and read as one continuous paragraph. Spacing instead of a
+  // marker keeps them visually distinct without reintroducing the
+  // "bullet" announcement list-style-type: none was added to avoid.
+  margin-bottom: 0.75rem;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
 .link {
+  // Buttons default to text-align: center in the browser's UA stylesheet.
+  // Invisible for a single-line entry (a shrink-to-fit button has no
+  // spare width to center within), but a message long enough to wrap
+  // (narrow viewports especially) centered each line under the widest
+  // one instead of aligning them to a shared left edge.
+  text-align: left;
   background: none;
   border: none;
   padding: 0;

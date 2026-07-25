@@ -1,17 +1,9 @@
-// The bottom margin reserves exactly the space an error line occupies
-// (see .error below), so a field's total height — and therefore every
-// following field's position — stays constant whether or not its error is
-// currently shown. The error itself is positioned to fill that reserved
-// margin rather than adding height on top of it, so showing an error
-// doesn't push the next field's label down; it just fills space that was
-// already set aside for it.
 // Also used as a <fieldset> wrapper (RadioGroup), so it resets the
 // browser's default fieldset border/padding/margin too — a no-op for the
 // plain <div> usages, which have none of those by default anyway.
 .field {
-  position: relative;
   border: none;
-  margin: 0 0 1.5rem;
+  margin: 0;
   padding: 0;
 }
 
@@ -21,11 +13,21 @@
   font-size: 1rem;
 }
 
+// In normal flow, not absolutely positioned. An earlier version anchored
+// this to the bottom of the input with `position: absolute` and gave
+// `.field` a fixed `margin-bottom` sized to exactly one line, so an error
+// appearing/disappearing never shifted the field below it. That broke on
+// narrow viewports: a message long enough to wrap to two lines (e.g. "SSN
+// must be in the format XXX-XX-XXXX." at 320px) overflowed the reserved
+// one-line space and rendered on top of the next field's label instead of
+// pushing it down. In normal flow, an empty <span> with this line-height
+// still reserves one line's worth of space via its own line box even with
+// no text — so the common case (no error, or an error that fits on one
+// line) looks identical to before — but a wrapped error now grows the
+// element's real height instead of overflowing a fixed one, correctly
+// pushing later fields down rather than overlapping them.
 .error {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
+  display: block;
   margin-top: 0.25rem;
   font-size: 0.875rem;
   line-height: 1.25rem;

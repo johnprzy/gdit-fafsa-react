@@ -65,6 +65,59 @@ incrementally as the project progresses.
   in Vite's `vite/client` types; `tsconfig.jest.json` explicitly includes
   `vite/client` in its `types` array (in addition to `jest`/`node`/jest-dom) so
   `ts-jest` type-checks those imports the same way the Vite build does.
+- **Mobile experience (320px+, per the assignment's system constraint)**: the
+  layout is fluid by construction rather than breakpoint-driven down to
+  mobile widths — `.page`'s `max-width: 40rem` with `rem`-based padding, and
+  every field's own `width: 100%` (`field-input.module.scss`), mean nothing
+  in the form has a fixed pixel width that could force horizontal scrolling
+  on a narrow viewport. The one `@media (min-width: 768px)` rule only adds
+  extra vertical breathing room on larger screens; nothing is hidden,
+  reflowed, or restructured between mobile and desktop — the same single-
+  column layout serves both. Radio options (`.radioOption`) are
+  `inline-flex` elements, not a `flex` row forcing `nowrap` on their parent,
+  so "Single"/"Married" and "Dependent"/"Independent" wrap naturally if a
+  viewport is ever narrower than their combined width. `CurrencyInput`'s
+  `inputMode="decimal"` and the native `<input type="date">`/`<select>`
+  controls (see `State management` below) get the OS's own touch-friendly
+  numeric keyboard and native date/option pickers for free, rather than a
+  custom widget that would need its own touch-target sizing work. Verified
+  by rendering the app inside a `320px`-wide `iframe` (Chrome's own window
+  couldn't be resized below its OS-enforced minimum, so this was the
+  practical way to pin the viewport exactly) and confirming, at that width:
+  no horizontal overflow (`scrollWidth` stayed under `320`) on the base
+  form, on the nested Spouse Information fieldset after selecting
+  "Married", and on the error summary after a failed submit, where
+  multi-line error text wraps instead of overflowing or getting clipped.
+  That check also surfaced a real spacing bug: `ErrorSummary`'s list has
+  `list-style-type: none` (VoiceOver otherwise announces "bullet" before
+  every single error), and without a marker, adjacent entries that wrap to
+  multiple lines had nothing separating them and read as one run-on
+  paragraph — much more noticeable at 320px, where nearly every entry
+  wraps, but not actually mobile-specific. Fixed with `margin-bottom`
+  between `<li>` items instead of restoring a marker, which keeps entries
+  visually distinct without reintroducing the screen-reader announcement
+  the marker was removed to avoid.
+- **Per-field errors had the same class of bug, found manually rather than
+  by automated checking**: entering an invalid SSN (`123-45`) and blurring
+  at a 320px width wrapped `SSN must be in the format XXX-XX-XXXX.` onto a
+  second line that rendered directly on top of the next field's label
+  ("Date of birth"), not just crowded against it — worse than the error
+  summary's run-together text, since it visually obscured real content, not
+  just other error text. Root cause and fix are documented in full next to
+  `.error` in `Accessibility approach` below (the field's error `<span>`
+  used to be `position: absolute` inside a fixed-height reserved margin,
+  which is exactly what breaks once wrapped content exceeds that fixed
+  height).
+- **A third bug from the same 320px pass, this time in `ErrorSummary`
+  itself**: each entry is a `<button>` (so it can be a click target — see
+  the `ErrorSummary` bullets in `State management` below), and browsers'
+  UA stylesheet defaults `<button>` to `text-align: center`. Invisible for
+  one-line entries — a `<button>` is shrink-to-fit by default, so there's
+  no spare width inside it to center within — but a `<button>` containing
+  a message long enough to wrap (again, `SSN must be in the format
+XXX-XX-XXXX.` at 320px) grows to the width of its widest line and then
+  centers every other line under it, instead of aligning every line to a
+  shared left edge. Fixed with an explicit `text-align: left` on `.link`.
 
 ## Validation strategy
 
@@ -459,25 +512,40 @@ below is treated as the more load-bearing of the two.
      `"polite"`, not `role="alert"` (`aria-live="assertive"`) — a single
      field's blur error still shouldn't interrupt the way `ErrorSummary`'s
      `role="alert"` does after a failed submit (see below).
-- **A field's total height stays constant whether or not its error is
-  shown, so an error appearing on one field never shifts every field below
-  it.** Each field is now wrapped in a `position: relative` container
-  (`.field` in `field-input.module.scss`) with a fixed `margin-bottom`
-  sized to fit one line of error text; the error `<span>` is
-  `position: absolute`, anchored to the bottom of the input, so it renders
-  inside that already-reserved margin instead of adding new height when it
-  appears. In effect the error fills the gap that was always going to sit
-  between this field and the next one's label, rather than pushing that
-  label further down. This is as much a correctness concern as a polish
-  one — content that shifts position out from under a pointer or a
-  keyboard user's focus mid-interaction is a recognized usability/
-  accessibility failure mode (WCAG's unexpected-context-change concern),
-  and it's particularly disruptive for low-vision users zoomed in, who
-  have less surrounding context to reorient with after a jump. Tradeoff:
-  a message long enough to wrap past one line will visually overlap the
-  next field's label rather than reserving more space for itself — not yet
-  hit with the current message set (every entry in `ERROR_MESSAGES` is one
-  short sentence), but worth revisiting if a longer message is ever added.
+- **A field's error `<span>` sits in normal document flow, sized by its own
+  content** (`.error` in `field-input.module.scss`) — a later field's
+  position shifts only by exactly as much space as the error actually
+  needs, no more and no less. **Original design, reversed after a real bug
+  report**: the first version wrapped each field in a
+  `position: relative` container with a fixed `margin-bottom` sized to fit
+  one line of error text, and made the error `<span>` `position: absolute`
+  so it rendered inside that already-reserved margin instead of adding new
+  height — the goal being that a field's total height stays constant
+  whether or not its error is shown, so an error appearing never shifts
+  fields below it (content shifting out from under a pointer or a keyboard
+  user's focus mid-interaction is a recognized usability/accessibility
+  failure mode — WCAG's unexpected-context-change concern — and is
+  particularly disruptive for low-vision users zoomed in, who have less
+  surrounding context to reorient with after a jump). That version's own
+  documented tradeoff was: "a message long enough to wrap past one line
+  will visually overlap the next field's label... not yet hit with the
+  current message set." It got hit: at a 320px viewport, several real
+  messages wrap (`SSN must be in the format XXX-XX-XXXX.` reproduces it —
+  enter `123-45`, blur), and the wrapped second line rendered directly on
+  top of the next field's label, exactly as anticipated but dismissed as
+  not-yet-a-problem. Fixed by letting `.error` participate in normal flow
+  instead: an empty `<span>` with a set `line-height` still reserves one
+  line's worth of space via its own line box even with no error text, so
+  the common case (no error, or a one-line error) looks pixel-identical to
+  the old absolutely-positioned version — the zero-layout-shift property is
+  preserved for every message that actually fits on one line — but a
+  message that wraps now grows the element's real height instead of
+  overflowing a fixed one, correctly pushing later fields down instead of
+  overlapping them. The remaining, now-honest tradeoff: a field below a
+  wrapped error does still shift down, on any viewport narrow enough (or
+  message long enough) to wrap — accepted as strictly better than the
+  previous silent overlap, and inherent to fitting arbitrary-length text in
+  finite width without truncating it.
 - **`RadioGroup` groups its options in a `<fieldset>`/`<legend>`**, the
   native HTML pattern for "these controls are one question" — the legend
   is the group's accessible name for free, no extra ARIA needed. Each
@@ -1302,4 +1370,8 @@ hidden"` after the gating field actually changes in each direction.
 5min - Bug fix: SubmitButton changed to type="button" + onClick so Enter in a field no longer submits the form; fixed the resulting build breakage (onClick now required), dropped the now-pointless event param from attemptSubmit/handleSubmit, removed the moot noValidate/form onSubmit, rewrote the regression test whose premise (native validation hijacking) is no longer reachable
 5min - Documentation: Accessibility testing (Lighthouse 100/100) recorded a Chrome-only VoiceOver bug found testing DateInput (native date-input value announced as a nonsensical percentage) as a known, unfixed platform limitation, not an app bug
 5min - Feature: added an optional initialData prop (FafsaApplication/FafsaAppProvider) for seeding the form with existing, possibly partial/invalid data, via useReducer's lazy-init so errors are pre-computed but nothing is pre-touched, runs validation
-5min - Bug fix: VoiceOver never announced ErrorSummary when initialData loaded with errors, since role="alert" only announces post-load mutations, not content already present at first render; moved focus there on mount (reversing the earlier no-auto-focus decision) via a useEffect with an empty dependency array
+15min - Bug fix: VoiceOver never announced ErrorSummary when initialData loaded with errors, since role="alert" only announces post-load mutations, not content already present at first render; moved focus there on mount (reversing the earlier no-auto-focus decision) via a useEffect with an empty dependency array
+5min - Cleanup: removed an unnecessary useRef guarding that mount effect — the empty dependency array and focusErrorSummary()'s own no-op-when-nothing-to-focus behavior already covered everything it was checking for
+5min - Verified the 320px+ mobile requirement: rendered the app in a 320px-wide iframe (the browser window itself wouldn't shrink below its OS-enforced minimum), confirmed no horizontal overflow on the base form, the nested Spouse Information fieldset, and a failed-submit error summary with wrapping multi-line text; documented the fluid, breakpoint-free layout reasoning in Styling approach
+5min - Bug fix (user-reported): error summary entries wrapping at 320px centered each line instead of aligning left, since browsers default <button> to text-align: center and the entry buttons had never explicitly reset it; added text-align: left to .link
+5min - Bug fix (user-reported): a per-field error long enough to wrap at 320px (e.g. SSN format error) rendered on top of the next field's label instead of just crowding it, since the error span was absolutely positioned inside a margin sized for exactly one line; moved it into normal document flow so wrapped text grows the field's real height instead of overflowing a fixed one
