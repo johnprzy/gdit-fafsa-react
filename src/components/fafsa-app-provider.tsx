@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { FafsaAppContext } from './fafsa-app-context';
 import {
   fafsaAppReducer,
-  initialFafsaAppState,
+  createInitialFafsaAppState,
   getAtPath,
 } from './fafsa-app-reducer';
 import { parseFafsaApplication } from '../schemas/validate';
@@ -12,8 +12,30 @@ import type { FafsaPath, PathValue } from '../types/fafsa-path';
 
 export const FafsaAppProvider: React.FunctionComponent<{
   children: ReactNode;
-}> = ({ children }) => {
-  const [state, dispatch] = useReducer(fafsaAppReducer, initialFafsaAppState);
+  /**
+   * Seeds the form with existing data — may be partial (any/all fields
+   * missing) and may be invalid (fail format/range/cross-field checks).
+   * Run through the *strict* schema immediately (see
+   * `createInitialFafsaAppState` in `fafsa-app-reducer.ts`, same logic a
+   * real failed submit uses), so every problem — including a required
+   * field that's simply absent — is surfaced right away, not just the
+   * ones the draft schema would catch. `ErrorSummary` renders immediately
+   * as a result; focus is deliberately left alone (not moved there the
+   * way a real submit failure would), since stealing focus on mount,
+   * before the user has done anything, would be a surprise rather than a
+   * help. A one-time seed, not a controlled value: consistent with every
+   * field being an uncontrolled input elsewhere in this app
+   * (`defaultValue`, not `value`), changing `initialData` after first
+   * mount does not resync the form — that would fight the user's own
+   * in-progress edits.
+   */
+  initialData?: FafsaApplicationDraft;
+}> = ({ children, initialData }) => {
+  const [state, dispatch] = useReducer(
+    fafsaAppReducer,
+    initialData,
+    createInitialFafsaAppState,
+  );
 
   const value = useMemo(
     () => ({

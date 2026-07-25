@@ -2,6 +2,114 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { FafsaApplication } from './fafsa-application';
 
 describe('FafsaApplication', () => {
+  it('renders pre-filled from initialData, showing conditional sections implied by that data, with every problem surfaced immediately', () => {
+    render(
+      <FafsaApplication
+        initialData={{
+          studentInfo: { firstName: 'Jane', ssn: 'not-a-valid-ssn' },
+          maritalStatus: 'married',
+          dependencyStatus: 'dependent',
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'First name' })).toHaveValue(
+      'Jane',
+    );
+    // maritalStatus: 'married' in the seeded data is enough on its own to
+    // show the spouse section, via the same shouldShowSpouseSection logic
+    // that already handles this for data entered through the form —
+    // seeded data isn't treated as a special case.
+    expect(
+      screen.getByRole('textbox', { name: 'Spouse first name' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: 'Parent income' }),
+    ).toBeInTheDocument();
+
+    // Every problem is visible immediately — the invalid SSN that was
+    // provided, a required field (last name) that was never provided at
+    // all, and the summary listing both — without the user having to
+    // reach any field or attempt a submit first.
+    const summary = screen.getByRole('alert');
+    expect(summary).toBeInTheDocument();
+    const ssnInput = screen.getByRole('textbox', { name: 'SSN' });
+    expect(ssnInput).toHaveAttribute('aria-invalid', 'true');
+    expect(ssnInput).toHaveAccessibleDescription(
+      'SSN must be in the format XXX-XX-XXXX.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Last name is required.' }),
+    ).toBeInTheDocument();
+    // Focus also moves to the summary, same as a real failed submit —
+    // role="alert" alone never announces content already present at
+    // initial render (screen readers only pick up genuine post-load
+    // mutations), so an explicit focus move is the only reliable way a
+    // VoiceOver user actually hears about a profile loaded incomplete.
+    expect(document.activeElement).toBe(summary);
+  });
+
+  it('keeps every other still-invalid seeded field errored after fixing just one of them, exactly as a real failed submit would', () => {
+    render(
+      <FafsaApplication
+        initialData={{ studentInfo: { ssn: 'not-a-valid-ssn' } }}
+      />,
+    );
+    const ssnInput = screen.getByRole('textbox', { name: 'SSN' });
+    const firstNameInput = screen.getByRole('textbox', {
+      name: 'First name',
+    });
+
+    expect(firstNameInput).toHaveAccessibleDescription(
+      'First name is required.',
+    );
+
+    fireEvent.change(ssnInput, { target: { value: '123-45-6789' } });
+    fireEvent.blur(ssnInput);
+
+    expect(ssnInput).toHaveAttribute('aria-invalid', 'false');
+    // The regression this guards against: without hasAttemptedSubmit
+    // already true from seed time, fixing SSN would fall back to the
+    // draft schema and silently clear every other still-blank field's
+    // error, including first name's.
+    expect(firstNameInput).toHaveAccessibleDescription(
+      'First name is required.',
+    );
+  });
+
+  it('does not steal focus on load when no initialData is given', () => {
+    render(<FafsaApplication />);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('does not steal focus on load when initialData is already fully valid', () => {
+    render(
+      <FafsaApplication
+        initialData={{
+          studentInfo: {
+            firstName: 'Jane',
+            lastName: 'Smith',
+            ssn: '123-45-6789',
+            dateOfBirth: '2003-05-15',
+          },
+          dependencyStatus: 'independent',
+          maritalStatus: 'single',
+          household: { numberInHousehold: 4, numberInCollege: 1 },
+          income: { studentIncome: 5000 },
+          stateOfResidence: 'CA',
+        }}
+      />,
+    );
+
+    // hasAttemptedSubmit is still true (see createInitialFafsaAppState),
+    // but ErrorSummary renders nothing when there are no entries, so
+    // focusErrorSummary() has nothing to find and focus — confirms that
+    // no-op path doesn't throw or land focus somewhere unexpected.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('moves focus to the error summary when submitting an empty form', async () => {
     render(<FafsaApplication />);
 

@@ -114,3 +114,49 @@ export function fafsaAppReducer(
     }
   }
 }
+
+/**
+ * Builds the reducer's initial state from optional caller-supplied data
+ * (see `FafsaAppProvider`'s `initialData` prop) — used as `useReducer`'s
+ * lazy-init function, so this only ever runs once, on mount, not on every
+ * render or every time `initialData` itself changes. With no `initialData`,
+ * this is just `initialFafsaAppState`, unchanged. With `initialData`
+ * (even `{}`), the seeded `app` is run straight through the exact same
+ * `VALIDATE_FOR_SUBMIT` logic a real failed submit uses — the *strict*
+ * schema (not the draft one `SET_VALUE` normally uses before a submit has
+ * been attempted), with every erroring path added to `touched` and
+ * `hasAttemptedSubmit` set `true` — rather than reimplementing that same
+ * "strict-parse and touch every problem" logic a second time here.
+ * Deliberate, not incidental: `initialData` may be partial or invalid
+ * (a saved-but-unfinished application, data from another system), and the
+ * whole point of accepting it is to show the user *everything* that's
+ * still wrong immediately — a required field that's simply absent from
+ * `initialData` needs to be flagged exactly like one the user left blank
+ * and tried to submit, not silently treated as "not yet touched" the way
+ * the draft schema would. Reusing `VALIDATE_FOR_SUBMIT` instead of a
+ * bespoke seed-time computation also means `SET_VALUE`'s existing
+ * `hasAttemptedSubmit`-gated schema choice keeps working correctly from
+ * the first edit onward: without `hasAttemptedSubmit` already `true`,
+ * fixing just one seeded-invalid field would revert `SET_VALUE` to the
+ * draft schema and silently drop every other still-blank field's error
+ * — the exact bug `hasAttemptedSubmit` exists to prevent (see its own
+ * doc comment above), which would otherwise resurface here in a new
+ * form. One thing this deliberately does *not* do: move focus to
+ * `ErrorSummary` the way a real failed submit does (see
+ * `focusErrorSummary`/`fafsa-application.tsx`) — stealing focus on
+ * mount, before the user has taken any action at all, would be a jarring
+ * surprise rather than a helpful one; `ErrorSummary` still renders
+ * immediately (it's gated on `hasAttemptedSubmit`, now `true`), so
+ * everything wrong is visible without anything forcibly grabbing focus.
+ */
+export function createInitialFafsaAppState(
+  initialData?: FafsaApplicationDraft,
+): FafsaAppState {
+  if (initialData === undefined) {
+    return initialFafsaAppState;
+  }
+  return fafsaAppReducer(
+    { ...initialFafsaAppState, app: initialData },
+    { type: 'VALIDATE_FOR_SUBMIT' },
+  );
+}

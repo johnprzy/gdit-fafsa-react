@@ -1,9 +1,76 @@
 import {
   fafsaAppReducer,
   initialFafsaAppState,
+  createInitialFafsaAppState,
   getAtPath,
   type FafsaAppState,
 } from './fafsa-app-reducer';
+
+describe('createInitialFafsaAppState', () => {
+  it('matches the plain initial state when called with no data', () => {
+    expect(createInitialFafsaAppState()).toEqual(initialFafsaAppState);
+  });
+
+  it('seeds app with the provided data', () => {
+    const state = createInitialFafsaAppState({
+      studentInfo: { firstName: 'Jane' },
+    });
+
+    expect(getAtPath(state.app, 'studentInfo.firstName')).toBe('Jane');
+  });
+
+  it('runs the strict schema, not the draft one, so a field simply absent from the seeded data still errors as REQUIRED', () => {
+    const state = createInitialFafsaAppState({
+      studentInfo: { firstName: 'Jane' },
+    });
+
+    // lastName was never provided at all — the draft schema would treat
+    // that as "not yet touched" and skip it entirely; the strict schema
+    // (what a real submit attempt uses) flags it as REQUIRED instead,
+    // which is the whole point of seeding via initialData in the first
+    // place: surface everything wrong immediately.
+    expect(state.errors['studentInfo.lastName']).toBeDefined();
+  });
+
+  it('touches every erroring path and sets hasAttemptedSubmit, so errors are actually visible immediately, not just computed', () => {
+    const state = createInitialFafsaAppState({
+      studentInfo: { ssn: 'not-a-real-ssn' },
+    });
+
+    expect(state.errors['studentInfo.ssn']).toBeDefined();
+    expect(state.touched.has('studentInfo.ssn')).toBe(true);
+    expect(state.hasAttemptedSubmit).toBe(true);
+  });
+
+  it('runs cross-section rules against seeded data too (married with no spouse info)', () => {
+    const state = createInitialFafsaAppState({ maritalStatus: 'married' });
+
+    expect(state.errors['spouse.firstName']).toBeDefined();
+    expect(state.touched.has('spouse.firstName')).toBe(true);
+  });
+
+  it('produces no errors and stays hasAttemptedSubmit once the seeded data is already fully valid', () => {
+    const state = createInitialFafsaAppState({
+      studentInfo: {
+        firstName: 'Jane',
+        lastName: 'Smith',
+        ssn: '123-45-6789',
+        dateOfBirth: '2003-05-15',
+      },
+      dependencyStatus: 'independent',
+      maritalStatus: 'single',
+      household: { numberInHousehold: 4, numberInCollege: 1 },
+      income: { studentIncome: 5000 },
+      stateOfResidence: 'CA',
+    });
+
+    expect(state.errors).toEqual({});
+    // hasAttemptedSubmit still flips true — mirrors a real submit that
+    // happens to already be valid; harmless, since ErrorSummary only
+    // renders when there's also at least one entry to show.
+    expect(state.hasAttemptedSubmit).toBe(true);
+  });
+});
 
 describe('fafsaAppReducer', () => {
   it('SET_VALUE creates a nested section and sets the leaf, without mutating the previous state', () => {

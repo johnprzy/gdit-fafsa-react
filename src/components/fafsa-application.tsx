@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { fieldLabel, FieldType } from '../schemas/shared/field-types';
 import { US_STATE_CODES, US_STATE_NAMES } from '../schemas/shared/us-states';
 import {
@@ -22,6 +23,7 @@ import {
   shouldShowSpouseSection,
   shouldShowParentIncomeSection,
 } from './fafsa-application-visibility';
+import type { FafsaApplicationDraft } from '../schemas/fafsa-application.schema';
 
 const STATE_OPTIONS = US_STATE_CODES.map((code) => ({
   value: code,
@@ -46,6 +48,28 @@ const MARITAL_STATUS_OPTIONS = MARITAL_STATUS_VALUES.map((value) => ({
  */
 const FafsaApplicationForm: React.FunctionComponent = () => {
   const { status, attemptSubmit } = useSubmitFafsaApplication();
+
+  useEffect(() => {
+    // ErrorSummary's role="alert" only announces content that changes
+    // *after* the page has already loaded — content already present at
+    // initial render, however it got there, is never announced by
+    // VoiceOver (or any screen reader) on its own; that's true of live
+    // regions everywhere, not a bug specific to this app. A real failed
+    // submit already works around that by moving focus to the summary
+    // explicitly (see handleSubmit below) rather than relying on
+    // role="alert" alone — seeded initialData needs that same explicit
+    // push, since ErrorSummary can render already-populated on the very
+    // first paint. The empty dependency array is what keeps this to
+    // exactly once, ever — not a captured "was there an error at mount"
+    // flag — so it can't re-fire and duplicate the focusErrorSummary()
+    // call handleSubmit already makes itself on a *later*, real submit
+    // failure. And focusErrorSummary() is already a safe no-op if
+    // there's nothing to focus (no initialData, or already-valid
+    // initialData still sets hasAttemptedSubmit, but ErrorSummary itself
+    // renders nothing with zero entries), so no separate "are there
+    // actually errors" check is needed here either.
+    focusErrorSummary();
+  }, []);
 
   const handleSubmit = async () => {
     const succeeded = await attemptSubmit();
@@ -166,9 +190,12 @@ const FafsaApplicationForm: React.FunctionComponent = () => {
   );
 };
 
-export const FafsaApplication: React.FunctionComponent = () => {
+export const FafsaApplication: React.FunctionComponent<{
+  /** See the doc comment on `FafsaAppProvider`'s `initialData` prop. */
+  initialData?: FafsaApplicationDraft;
+}> = ({ initialData }) => {
   return (
-    <FafsaAppProvider>
+    <FafsaAppProvider initialData={initialData}>
       <FafsaApplicationForm />
     </FafsaAppProvider>
   );

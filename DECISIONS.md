@@ -579,6 +579,76 @@ summary.
   computing them inside a `setState` functional updater, which is exactly
   the side-effects-in-an-updater pattern React discourages (an updater can
   run twice under Strict Mode).
+- **`FafsaApplication`/`FafsaAppProvider` accept an optional `initialData:
+FafsaApplicationDraft` prop for seeding the form with existing data —
+  validated with the _strict_ schema immediately, so every problem is
+  surfaced on load, not just the ones present in the seeded data.**
+  `FafsaApplicationDraft` — the same partial, lenient type `app` context
+  state already is — not the strict `FafsaApplication` type, deliberately:
+  the whole premise is that this data may be incomplete or fail
+  validation (a saved-but-unfinished application, data from another
+  system, etc.), and `FafsaApplication`'s type is only satisfiable by
+  data that's _already_ fully valid, which would make "may not be valid"
+  impossible to express at the type level. Implemented as `useReducer`'s
+  third argument (the lazy-init function, `createInitialFafsaAppState` in
+  `fafsa-app-reducer.ts`) rather than a `useEffect` that dispatches once
+  on mount — the lazy-init form only ever runs once, before the first
+  render, so there's no flash of empty fields before it fills in, and no
+  separate action type needed just to seed state. That init function
+  doesn't reimplement its own validation logic — it runs the seeded `app`
+  straight through the exact same `VALIDATE_FOR_SUBMIT` action a real
+  failed submit dispatches: the _strict_ schema (not `SET_VALUE`'s normal
+  draft one), every erroring path added to `touched`, and
+  `hasAttemptedSubmit` set `true`. That last part matters beyond just
+  making errors visible immediately: without `hasAttemptedSubmit` already
+  `true` from seed time, fixing just one seeded-invalid field would make
+  `SET_VALUE` fall back to the draft schema and silently clear every
+  other still-blank field's error — the exact bug `hasAttemptedSubmit`
+  exists to prevent (see its own bullet below) resurfacing in a new form;
+  reusing `VALIDATE_FOR_SUBMIT` wholesale sidesteps that by construction
+  instead of needing a second, parallel fix. `ErrorSummary` renders
+  immediately as a result (it's gated on `hasAttemptedSubmit`, now
+  `true`), and — reversing an earlier version of this decision, corrected
+  after real VoiceOver testing rather than assumption — focus _also_
+  moves there on mount, via the same `focusErrorSummary()` a real failed
+  submit uses. The original reasoning for leaving focus alone ("grabbing
+  focus before the user has done anything would be a surprise, not a
+  help") assumed `role="alert"` alone would still get the summary's
+  content announced passively. It doesn't: a live region only announces
+  content that _changes_ after the page has already loaded — content
+  that's simply present at the very first render, however it got there,
+  is never announced on its own, by VoiceOver or any other screen reader.
+  That's not specific to this app or a browser quirk to route around;
+  it's how live regions work everywhere, and it means `role="alert"` was
+  never actually doing anything for data seeded via `initialData` — only
+  for a genuinely later DOM mutation, which is exactly what a real failed
+  submit already produces (`ErrorSummary` doesn't exist in the DOM at all
+  until that moment) but an `initialData`-seeded render does not.
+  Implemented as a `useEffect` in `FafsaApplicationForm` with an empty
+  dependency array and an unconditional `focusErrorSummary()` call — no
+  extra state needed to guard it. Two separate facts already do all the
+  guarding: the empty dependency array is what keeps the effect to
+  exactly once, ever, so it can't re-fire and duplicate the
+  `focusErrorSummary()` call `handleSubmit` already makes itself on a
+  _later_, real submit failure; and `focusErrorSummary()` is already a
+  safe no-op when there's nothing to focus (no `initialData`, or
+  fully-valid `initialData` that still sets `hasAttemptedSubmit` but
+  leaves `ErrorSummary` rendering nothing with zero entries). First
+  implementation read `hasAttemptedSubmit` and captured it in a `useRef`
+  specifically to gate the call — entirely redundant once those two facts
+  were actually reasoned through rather than assumed, and removed once
+  spotted in review.
+  Conditional sections (`ShowWhen`'s spouse/parent-income
+  predicates) key off `app` state directly regardless of how it got
+  there, so seeded data that implies a section should be visible (e.g.
+  `maritalStatus: 'married'`) shows that section immediately, with no
+  special-casing needed. Deliberately a one-time seed, not a controlled
+  prop — changing `initialData` after first mount doesn't resync the
+  form, consistent with every field already being an uncontrolled input
+  (`defaultValue`, not `value`) elsewhere in this app; re-syncing a live
+  prop into in-progress form state the user may have already started
+  editing would fight them, the same reasoning that ruled out controlled
+  inputs originally.
 - **Every value change revalidates the entire draft schema, immediately —
   not just the field that changed.** This is what makes a cross-field rule
   react the instant its gating field changes: setting `maritalStatus:
@@ -1231,3 +1301,5 @@ hidden"` after the gating field actually changes in each direction.
 15min - Design change (final): reconsidered whether per-field blur announcements were ever really "spam" rather than correct info; simplified aria-live/aria-describedby to unconditional static attributes, confirmed via VoiceOver testing (including a Read-All-only double-read, accepted as a minor cost), removed interact/hasInteracted/announceErrors/the interacted context state entirely
 5min - Bug fix: SubmitButton changed to type="button" + onClick so Enter in a field no longer submits the form; fixed the resulting build breakage (onClick now required), dropped the now-pointless event param from attemptSubmit/handleSubmit, removed the moot noValidate/form onSubmit, rewrote the regression test whose premise (native validation hijacking) is no longer reachable
 5min - Documentation: Accessibility testing (Lighthouse 100/100) recorded a Chrome-only VoiceOver bug found testing DateInput (native date-input value announced as a nonsensical percentage) as a known, unfixed platform limitation, not an app bug
+5min - Feature: added an optional initialData prop (FafsaApplication/FafsaAppProvider) for seeding the form with existing, possibly partial/invalid data, via useReducer's lazy-init so errors are pre-computed but nothing is pre-touched, runs validation
+5min - Bug fix: VoiceOver never announced ErrorSummary when initialData loaded with errors, since role="alert" only announces post-load mutations, not content already present at first render; moved focus there on mount (reversing the earlier no-auto-focus decision) via a useEffect with an empty dependency array

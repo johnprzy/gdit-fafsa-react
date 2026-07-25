@@ -80,3 +80,65 @@ describe('validateForSubmit', () => {
     });
   });
 });
+
+describe('initialData prop', () => {
+  it('seeds field values and immediately displays every problem, including a field simply absent from the seeded data', () => {
+    const initialDataWrapper = ({ children }: { children: ReactNode }) => (
+      <FafsaAppProvider
+        initialData={{ studentInfo: { firstName: 'Jane', ssn: 'garbage' } }}
+      >
+        {children}
+      </FafsaAppProvider>
+    );
+
+    const { result } = renderHook(
+      () => ({
+        ctx: useFafsaAppContext('test'),
+        firstName: useField('studentInfo.firstName'),
+        ssn: useField('studentInfo.ssn'),
+        lastName: useField('studentInfo.lastName'),
+      }),
+      { wrapper: initialDataWrapper },
+    );
+
+    expect(result.current.firstName.value).toBe('Jane');
+    // Invalid seeded data is displayed right away — no need to touch or
+    // edit the field first, unlike data the user enters themselves.
+    expect(result.current.ssn.value).toBe('garbage');
+    expect(result.current.ssn.displayedErrors.length).toBeGreaterThan(0);
+    // lastName was never provided at all — the strict schema (not the
+    // draft one normal editing uses) flags it as REQUIRED immediately too.
+    expect(result.current.lastName.displayedErrors.length).toBeGreaterThan(0);
+    expect(result.current.ctx.hasAttemptedSubmit).toBe(true);
+  });
+
+  it('keeps every other still-invalid seeded field errored after fixing just one of them', () => {
+    const initialDataWrapper = ({ children }: { children: ReactNode }) => (
+      <FafsaAppProvider initialData={{ studentInfo: { ssn: 'garbage' } }}>
+        {children}
+      </FafsaAppProvider>
+    );
+
+    const { result } = renderHook(
+      () => ({
+        ssn: useField('studentInfo.ssn'),
+        firstName: useField('studentInfo.firstName'),
+      }),
+      { wrapper: initialDataWrapper },
+    );
+
+    expect(result.current.firstName.displayedErrors.length).toBeGreaterThan(0);
+
+    act(() => {
+      result.current.ssn.commit('123-45-6789');
+    });
+
+    // The regression this guards against: without hasAttemptedSubmit
+    // already true from seed time, fixing ssn would make SET_VALUE fall
+    // back to the draft schema, which treats firstName (never touched,
+    // in the "has the user visited this" sense) as not-yet-required and
+    // silently clears its error.
+    expect(result.current.ssn.displayedErrors).toEqual([]);
+    expect(result.current.firstName.displayedErrors.length).toBeGreaterThan(0);
+  });
+});
