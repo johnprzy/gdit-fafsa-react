@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FafsaAppProvider } from './fafsa-app-provider';
+import { FafsaAppProvider } from '../context/fafsa-app-provider';
 import { NumberInput } from './number-input';
 
 function renderNumberInput(min?: number) {

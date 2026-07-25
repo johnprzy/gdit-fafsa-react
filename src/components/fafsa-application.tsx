@@ -7,7 +7,7 @@ import {
   MARITAL_STATUS_VALUES,
   MARITAL_STATUS_LABELS,
 } from '../schemas/shared/status-options';
-import { FafsaAppProvider } from './fafsa-app-provider';
+import { FafsaAppProvider } from '../context/fafsa-app-provider';
 import { TextInput } from './text-input';
 import { NumberInput } from './number-input';
 import { CurrencyInput } from './currency-input';
@@ -22,7 +22,7 @@ import { focusErrorSummary } from '../utils/focus-error-summary';
 import {
   shouldShowSpouseSection,
   shouldShowParentIncomeSection,
-} from './fafsa-application-visibility';
+} from '../schemas/fafsa-application-visibility';
 import type { FafsaApplicationDraft } from '../schemas/fafsa-application.schema';
 
 const STATE_OPTIONS = US_STATE_CODES.map((code) => ({

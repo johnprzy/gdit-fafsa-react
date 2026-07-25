@@ -1295,7 +1295,7 @@ return;`, unindenting the rest of the test) in the two tests with a long
   moment it stops compiling. One trivial `it()` block exists only to
   satisfy Jest's "a test file must contain at least one test" requirement.
 - **The reducer is tested as a plain function, no rendering involved**
-  (`src/components/fafsa-app-reducer.test.ts`) — immutable updates at a
+  (`src/context/fafsa-app-reducer.test.ts`) — immutable updates at a
   nested path, sibling sections keeping their object identity across an
   unrelated update, a cross-field rule (`spouse.*` required) firing off a
   single `SET_VALUE` with no `TOUCH` involved, and `TOUCH` being a true

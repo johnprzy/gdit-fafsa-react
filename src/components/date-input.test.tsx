@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FafsaAppProvider } from './fafsa-app-provider';
+import { FafsaAppProvider } from '../context/fafsa-app-provider';
 import { DateInput } from './date-input';
 
 function renderDateInput() {

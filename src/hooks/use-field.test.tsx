@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { FafsaAppProvider } from '../components/fafsa-app-provider';
+import { FafsaAppProvider } from '../context/fafsa-app-provider';
 import { useField } from './use-field';
 
 const wrapper = ({ children }: { children: ReactNode }) => (

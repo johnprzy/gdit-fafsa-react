@@ -1,4 +1,4 @@
-import type { FafsaApplicationDraft } from '../schemas/fafsa-application.schema';
+import type { FafsaApplicationDraft } from './fafsa-application.schema';
 
 /**
  * Stays visible once married, *or* once any spouse field already has

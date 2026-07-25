@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { FafsaAppProvider } from './fafsa-app-provider';
+import { FafsaAppProvider } from '../context/fafsa-app-provider';
 import { SelectInput } from './select-input';
 import { US_STATE_CODES, US_STATE_NAMES } from '../schemas/shared/us-states';
 

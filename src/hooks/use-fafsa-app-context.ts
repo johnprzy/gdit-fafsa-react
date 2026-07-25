@@ -2,7 +2,7 @@ import { useContext } from 'react';
 import {
   FafsaAppContext,
   type FafsaAppContextValue,
-} from '../components/fafsa-app-context';
+} from '../context/fafsa-app-context';
 
 /**
  * Shared "must be used within a FafsaAppProvider" guard, factored out so
