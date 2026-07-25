@@ -18,6 +18,24 @@ export const SubmitButton: React.FunctionComponent<SubmitButtonProps> = ({
   status,
   onClick,
 }) => {
+
+  let submitText = 'Submit Application';
+  let statusText = '';
+
+  switch (status) {
+    case 'submitting': {
+      submitText = 'Submitting…';
+      statusText = 'Submitting application...';
+      break;
+    }
+    case 'success': {
+      statusText = 'Application submitted successfully.';
+      break;
+    }
+    default:
+      break;
+  }
+
   return (
     <>
       <button
@@ -26,7 +44,7 @@ export const SubmitButton: React.FunctionComponent<SubmitButtonProps> = ({
         disabled={status === 'submitting'}
         onClick={onClick}
       >
-        {status === 'submitting' ? 'Submitting…' : 'Submit Application'}
+        {submitText}
       </button>
       <div
         role="status"
@@ -37,7 +55,7 @@ export const SubmitButton: React.FunctionComponent<SubmitButtonProps> = ({
             : styles.status
         }
       >
-        {status === 'success' ? 'Application submitted successfully.' : ''}
+        {statusText}
       </div>
     </>
   );

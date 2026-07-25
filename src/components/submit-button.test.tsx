@@ -15,7 +15,7 @@ describe('SubmitButton', () => {
     render(<SubmitButton status="submitting" onClick={jest.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Submitting…' })).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.getByRole('status')).toHaveTextContent('Submitting application...');
   });
 
   it('renders an enabled button and the success message on success', () => {

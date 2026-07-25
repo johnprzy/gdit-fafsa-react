@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FafsaAppProvider } from '../context/fafsa-app-provider';
 import { SubmitButton } from '../components/submit-button';
 import { TextInput } from '../components/text-input';
@@ -140,18 +140,19 @@ describe('useSubmitFafsaApplication', () => {
           stateOfResidence: 'CA',
         }),
       );
-      expect(screen.getByRole('status')).toHaveTextContent('');
+      expect(screen.getByRole('status')).toHaveTextContent('Submitting application...');
 
-      await act(async () => {
-        jest.advanceTimersByTime(1000);
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: 'Submit Application' }),
+        ).not.toBeDisabled();
+        expect(screen.getByRole('status')).toHaveTextContent(
+          'Application submitted successfully.',
+        );
+      }, {
+        timeout: 5000
       });
-
-      expect(
-        screen.getByRole('button', { name: 'Submit Application' }),
-      ).not.toBeDisabled();
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Application submitted successfully.',
-      );
+      
     } finally {
       consoleLogSpy.mockRestore();
       jest.useRealTimers();
